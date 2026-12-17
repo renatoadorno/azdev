@@ -168,7 +168,7 @@ describe('after hello', () => {
     const client = await connectDaemon({ port: server.port, token: TOKEN });
     const err = (await client.call('status.get').catch(e => e)) as DaemonError;
     expect(err.kind).toBe('needs_login');
-    expect(err.error.hint).toContain('personalAccessToken');
+    expect(err.error.hint).toContain('azdev login');
     client.close();
   });
 

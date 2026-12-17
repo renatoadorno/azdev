@@ -28,7 +28,7 @@ const show = defineCommand({
 });
 
 const set = defineCommand({
-  meta: { name: 'set', description: 'Set a config value (credentials go to the OS keychain)' },
+  meta: { name: 'set', description: "Set a config value (a credential goes to the OS keychain, but 'azdev login' keeps it off the command line)" },
   args: {
     key: keyArg,
     value: { type: 'positional', description: 'Config value', required: true },
@@ -60,7 +60,7 @@ const get = defineCommand({
 });
 
 const paths = defineCommand({
-  meta: { name: 'paths', description: 'Show where config.json and the files next to it (flows.json, conventions.md, templates/, inbox.json, watch.json) live, and whether each exists' },
+  meta: { name: 'paths', description: 'Show where config.json and the files next to it (flows.json, conventions.md, templates/, inbox.json, watch.json, changes.json) live, and whether each exists' },
   args: { ...outputOptions },
   async run({ args }) {
     await runCommand(async () => {
