@@ -17,11 +17,13 @@ curl -fsSL https://raw.githubusercontent.com/renatoadorno/azdev/main/install.sh 
 
 Detects your platform (macOS arm64 or Linux x86-64), downloads the binary from the latest GitHub Release, verifies the SHA256 checksum, and installs to `~/.local/bin/azdev`.
 
-To install a specific version:
+To install a specific version, give the variable to `bash`, which runs the script (given to `curl`, it would be ignored):
 
 ```bash
-AZDEV_VERSION=v0.1.0 curl -fsSL https://raw.githubusercontent.com/renatoadorno/azdev/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/renatoadorno/azdev/main/install.sh | AZDEV_VERSION=v0.13.0 bash
 ```
+
+Without `sha256sum` or `shasum` on the machine the script stops rather than install an unverified binary; `AZDEV_SKIP_VERIFY=1` installs anyway.
 
 ### Option 2: Manual download
 
@@ -39,6 +41,16 @@ chmod +x azdev-darwin-arm64
 mv azdev-darwin-arm64 ~/.local/bin/azdev
 ```
 
+### Other platforms
+
+Releases are built for macOS arm64 and Linux x86-64 only. Anywhere [Bun](https://bun.sh) >= 1.2 runs (an Intel Mac, Linux arm64, Windows), build the binary from the release's tag:
+
+```bash
+git clone --depth 1 --branch v0.13.0 https://github.com/renatoadorno/azdev.git
+cd azdev && bun install
+bun build --compile src/cli/index.ts --outfile ~/.local/bin/azdev
+```
+
 ### Add to PATH
 
 If `~/.local/bin` is not already in your PATH, add this to `~/.zshrc` or `~/.bashrc`:
@@ -47,10 +59,10 @@ If `~/.local/bin` is not already in your PATH, add this to `~/.zshrc` or `~/.bas
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Verify the installation:
+Verify the installation — `azdev login` needs 0.13.0 or later:
 
 ```bash
-azdev --help
+azdev --version
 ```
 
 ### Development setup (contributors only)
@@ -74,9 +86,11 @@ azdev config set orgUrl https://dev.azure.com/myorg
 # Required: default project
 azdev config set project MyProject
 
-# For PAT authentication (default) — goes to the OS keychain, not to the file
-azdev config set personalAccessToken <your-token>
+# The credential: typed without echo, checked against Azure DevOps, kept in the OS keychain
+azdev login
 ```
+
+`azdev login` asks for a Personal Access Token by default ([create one](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate) with the scopes **Work Items (Read & Write)** and **Project and Team (Read)**). It keeps the token only when Azure DevOps accepts it, so a mistyped one never replaces a working one. Run it in your own terminal: it refuses to read the token from a pipe or a script, which is also where an AI agent would run it.
 
 Confirm the config is correct. `config show` prints where the credential comes
 from (`credentialSource`), never the credential itself:
@@ -89,7 +103,7 @@ If you already had a `config.json` with the token in plain text, the next comman
 moves it to the keychain automatically and tightens the file to `0600`. Rotate that
 token afterwards — it was readable on disk.
 
-For other authentication methods (Entra ID, NTLM, Basic), see [configuration.md](./configuration.md).
+For other authentication methods (Entra ID, NTLM, Basic), a machine without a keychain, or CI, see [configuration.md](./configuration.md).
 
 ## First Commands
 
@@ -98,6 +112,9 @@ Once configured, try:
 ```bash
 # Work items assigned to you
 azdev workitem mine
+
+# The current sprint at a glance
+azdev sprint brief
 
 # Current sprint
 azdev sprint current

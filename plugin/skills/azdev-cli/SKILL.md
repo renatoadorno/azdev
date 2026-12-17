@@ -99,4 +99,4 @@ The board is shared and read by people. Make every write land right the first ti
 
 ## Limits
 
-Pull requests, repositories and pipelines are outside the CLI — use the web UI. Exit codes: `0` ok · `1` API error or invalid flag/ID (one stderr line; 401 means the credential) · `2` config or credential missing (→ **setup**) or flows.json missing or invalid (→ **conventions**).
+Pull requests, repositories and pipelines are outside the CLI — use the web UI. Exit codes: `0` ok · `1` API error or invalid flag/ID (one stderr line; 401 means the credential: the user runs `azdev login` again in their own terminal) · `2` config or credential missing (→ **setup**) or flows.json missing or invalid (→ **conventions**). A credential never passes through the chat or a command line here.

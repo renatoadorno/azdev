@@ -436,6 +436,14 @@ Numbers over time. Every stats command takes `--mine`, `--assignedTo <user>`, `-
 
 ---
 
+## login
+
+### login
+
+`azdev login` — the user runs it in their own terminal: it reads the credential the configured `authType` needs (the PAT by default, or the password of `username` for NTLM and Basic) without echo, checks it against Azure DevOps and stores it in the OS keychain only when it is accepted. It refuses to run without a terminal (exit `1`), so an agent never runs it: ask the user to. With `authType entra` it only checks who they are, after `az login`. A missing `orgUrl`, `project` or `username` exits `2` naming the command that sets it. Output: `orgUrl`, `project`, `user`, `email`, `credentialSource`.
+
+---
+
 ## config
 
 ### config show
@@ -452,7 +460,7 @@ Numbers over time. Every stats command takes `--mine`, `--assignedTo <user>`, `-
 
 ### config set
 
-`azdev config set <key> <value>` — `personalAccessToken` and `password` go to the OS keychain; every other key to `config.json` (mode 0600). Keys: `orgUrl`, `project`, `authType` (pat, entra, ntlm, basic), `richTextFormat` (html, markdown), `isOnPremises`, `collection`, `apiVersion`, `username`, `domain`.
+`azdev config set <key> <value>` — `personalAccessToken` and `password` go to the OS keychain, but from the command line, so they land in the shell history and the transcript: the user stores them with `azdev login` instead. Every other key goes to `config.json` (mode 0600). Keys: `orgUrl`, `project`, `authType` (pat, entra, ntlm, basic), `richTextFormat` (html, markdown), `isOnPremises`, `collection`, `apiVersion`, `username`, `domain`.
 
 ### config unset
 

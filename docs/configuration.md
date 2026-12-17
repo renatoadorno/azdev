@@ -1,6 +1,6 @@
 # Configuration
 
-azdev stores its non-secret configuration in `~/.config/azdev/config.json` (mode `0600`) and its credentials in the operating system's credential store — Keychain on macOS, libsecret on Linux, Credential Manager on Windows. Tokens and passwords are never written to disk in plain text.
+azdev stores its non-secret configuration in `~/.config/azdev/config.json` (mode `0600`) and its credentials in the operating system's credential store — Keychain on macOS, libsecret on Linux, Credential Manager on Windows (where azdev runs only as a build from source). Tokens and passwords are never written to disk in plain text.
 
 ```bash
 azdev config set <key> <value>
@@ -15,13 +15,13 @@ azdev config unset <key>
 |---|---|---|
 | `orgUrl` | Yes | Organization URL, e.g. `https://dev.azure.com/myorg` |
 | `project` | Yes | Default project name |
-| `personalAccessToken` | PAT auth | Personal Access Token — stored in the OS keychain, not in the file |
+| `personalAccessToken` | PAT auth | Personal Access Token — stored in the OS keychain by `azdev login`, never in the file |
 | `authType` | No | Auth method: `pat` (default), `entra`, `ntlm`, `basic` |
 | `isOnPremises` | No | Set to `true` for TFS / Azure DevOps Server |
 | `collection` | On-prem only | Collection name (e.g. `DefaultCollection`) |
 | `apiVersion` | On-prem only | API version header (e.g. `5.0`) |
 | `username` | NTLM / Basic | Username |
-| `password` | NTLM / Basic | Password — stored in the OS keychain, not in the file |
+| `password` | NTLM / Basic | Password — stored in the OS keychain by `azdev login`, never in the file |
 | `domain` | NTLM only | Windows domain |
 | `richTextFormat` | No | Default format of descriptions and comments written by `create`/`update`/`comment`/`bulk-create` when `--format` is absent: `html` (API default) or `markdown`. Any other value exits `2` |
 
@@ -29,7 +29,9 @@ Story flows for `azdev flow` live in a separate `flows.json` next to `config.jso
 
 ## Credential Storage
 
-`personalAccessToken` and `password` are routed to the OS keychain by `azdev config set` and never reach `config.json`. They are looked up under the service `com.azdev.cli`, scoped by organization (`pat:<orgUrl>`, `password:<orgUrl>`), so several organizations can coexist.
+`azdev login` stores the credential the configured `authType` needs — the PAT, or the password of `username` — in the OS keychain, never in `config.json`. It reads it in your terminal without echo, checks it against Azure DevOps and keeps it only when it works; it refuses to read from a pipe, so the credential never sits on a command line, in the shell history or in an AI agent's transcript. Run it after `orgUrl` and `project` are set, and again after changing `orgUrl`.
+
+Credentials are looked up under the service `com.azdev.cli`, scoped by organization (`pat:<orgUrl>`, `password:<orgUrl>`), so several organizations can coexist.
 
 Resolution order at runtime:
 
@@ -37,15 +39,15 @@ Resolution order at runtime:
 2. OS keychain
 3. Otherwise the command fails with exit code 2
 
-There is no fallback to the config file. On a machine without a keychain service (a container, or Linux without libsecret), use the environment variable.
+There is no fallback to the config file. On a machine without a keychain service (a container, CI, or Linux without a secret service such as GNOME Keyring or KWallet over libsecret), use the environment variable, set where secrets belong: your shell profile, or the CI's secret store.
 
 ```bash
-azdev config set personalAccessToken <your-token>   # stores in the keychain
-azdev config show                                   # prints credentialSource, never the value
-azdev config unset personalAccessToken              # removes it from the keychain
-
-AZDEV_PAT=<token> azdev workitem mine               # one-off override, e.g. in CI
+azdev login                              # asks, checks and stores in the keychain
+azdev config show                        # prints credentialSource, never the value
+azdev config unset personalAccessToken   # removes it from the keychain
 ```
+
+`azdev config set personalAccessToken <token>` still stores a token, but from the command line: it lands in the shell history. Prefer `azdev login`.
 
 ### Migrating an existing config
 
@@ -66,11 +68,11 @@ Because the token was readable on disk before the migration, rotate it afterward
 
 ### PAT (Personal Access Token) — Default
 
-The simplest method. [Create a PAT](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate) in Azure DevOps with the required scopes (Work Items read/write, Project read).
+The simplest method. [Create a PAT](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate) in Azure DevOps with the scopes **Work Items (Read & Write)** and **Project and Team (Read)** — the second for `board members` and the `project` commands.
 
 ```bash
-azdev config set authType pat
-azdev config set personalAccessToken <your-token>
+azdev config set authType pat   # the default; needed only to switch back
+azdev login
 ```
 
 ### Entra ID (Azure AD / OIDC)
@@ -81,10 +83,11 @@ Uses `DefaultAzureCredential` from `@azure/identity`. Supports Azure CLI login, 
 azdev config set authType entra
 ```
 
-No token needed — credentials are resolved automatically from the environment. To use the Azure CLI credential:
+No token needed — credentials are resolved automatically from the environment. To use the Azure CLI credential, sign in there, then let `azdev login` check who you are (it stores nothing):
 
 ```bash
 az login
+azdev login
 ```
 
 ### NTLM (Windows / On-Premises)
@@ -93,12 +96,12 @@ For TFS or Azure DevOps Server with Windows authentication.
 
 ```bash
 azdev config set authType ntlm
-azdev config set username DOMAIN\\myuser
-azdev config set password mypassword
-azdev config set domain MYDOMAIN      # optional if included in username
 azdev config set isOnPremises true
 azdev config set orgUrl http://tfs.mycompany.com
 azdev config set collection DefaultCollection
+azdev config set username 'DOMAIN\myuser'
+azdev config set domain MYDOMAIN      # optional if included in username
+azdev login                           # asks for the password
 ```
 
 ### Basic
@@ -108,7 +111,7 @@ HTTP Basic authentication. Typically used on-premises or with proxies.
 ```bash
 azdev config set authType basic
 azdev config set username myuser
-azdev config set password mypassword
+azdev login                           # asks for the password
 ```
 
 ## On-Premises / TFS Setup

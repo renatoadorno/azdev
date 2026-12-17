@@ -46,14 +46,19 @@ if command -v sha256sum &>/dev/null; then
   ACTUAL=$(sha256sum "${TMP_DIR}/${BINARY_NAME}" | awk '{print $1}')
 elif command -v shasum &>/dev/null; then
   ACTUAL=$(shasum -a 256 "${TMP_DIR}/${BINARY_NAME}" | awk '{print $1}')
-else
-  echo "Warning: sha256sum / shasum not found — skipping verification" >&2
+elif [[ "${AZDEV_SKIP_VERIFY:-}" == "1" ]]; then
+  echo "Warning: sha256sum / shasum not found — installing without verification (AZDEV_SKIP_VERIFY=1)" >&2
   ACTUAL="$EXPECTED"
+else
+  # An unverified binary is never installed silently: skipping is the user's explicit call.
+  echo "Cannot verify the download: neither sha256sum nor shasum is installed." >&2
+  echo "Install one (coreutils or perl), or run again with AZDEV_SKIP_VERIFY=1 to skip the check." >&2
+  exit 1
 fi
 
-if [[ "$EXPECTED" != "$ACTUAL" ]]; then
+if [[ -z "$EXPECTED" || "$EXPECTED" != "$ACTUAL" ]]; then
   echo "SHA256 mismatch!" >&2
-  echo "  Expected: ${EXPECTED}" >&2
+  echo "  Expected: ${EXPECTED:-<no entry for ${ASSET} in SHA256SUMS>}" >&2
   echo "  Got:      ${ACTUAL}" >&2
   exit 1
 fi
@@ -76,8 +81,9 @@ if ! "${INSTALL_DIR}/${BINARY_NAME}" --version >/dev/null 2>&1; then
 fi
 
 echo "Installed: ${INSTALL_DIR}/${BINARY_NAME} ($("${INSTALL_DIR}/${BINARY_NAME}" --version))"
+echo "Next: azdev config set orgUrl https://dev.azure.com/<org>, azdev config set project \"<project>\", then azdev login."
 
-if ! echo ":${PATH}:" | grep -q ":${INSTALL_DIR}:"; then
+if [[ ":${PATH}:" != *":${INSTALL_DIR}:"* ]]; then
   echo ""
   echo "Note: ${INSTALL_DIR} is not in your PATH."
   echo "Add to your shell profile (~/.zshrc or ~/.bashrc):"
