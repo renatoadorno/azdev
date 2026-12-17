@@ -12,6 +12,7 @@ import { FIRST_CHECK_WINDOW, resolveSince } from '../../services/inbox';
 import { attachmentFileName } from '../../services/richText';
 import { slimWorkItem } from '../../services/workItemUtils';
 import { globalOptions, listOptions, runCommand, runService } from '../command';
+import { changes, digest } from './management';
 import { format } from '../formatters/index';
 import { byField, capRows, eachResult, fieldLists, rootList, withMore, type Capper } from '../listCap';
 import { chooseTemplate, loadTemplates, requireTemplate } from '../templates';
@@ -741,7 +742,9 @@ export default defineCommand({
     template,
     children,
     progress,
+    digest,
     history,
+    changes,
     search,
     recent,
     mine,

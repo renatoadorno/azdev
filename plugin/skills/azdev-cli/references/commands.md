@@ -80,6 +80,30 @@ Output: main fields (type, state, title, assignee, sprint, area, tags, priority,
 
 Output: `story` (type, state, title, assignee, `sprint`, `ageDays`, `leadTimeDays` once done, `firstActivity`, `lastDelivery`), `totals` (`items`, `todo`, `doing`, `done`, `donePct`, `removed` — removed items are left out of `items`), `effort` when items carry Effort/Story Points or Remaining Work, `sprints` the children span, `byType` and `byAssignee` (items, todo, doing, done, donePct), `open[]` with `ageDays`, `daysInState`, `daysSinceChange`, longest wait first. Buckets come from each type's state categories, so a custom state (`staging`, `Committed`) lands where the process puts it.
 
+### workitem digest
+
+`azdev workitem digest <id>[,<id>…] | --sprint <sprint> [--mine] [--type <csv>] [--flow <name>] [--limit N | --all] [--teamId <id>]` — one row per story, for reading many at once: what a `view`, a `progress` and a `flow status` per story would say, in one table.
+
+- `<id>` story IDs, comma-separated, kept in that order (a missing id fails the call). Or `--sprint` the stories of a sprint, most idle first: its items of the flows.json `parentTypes`, or `--type <csv>` to say which types are stories; `--mine` the stories holding one of my cards in it.
+- `--flow` audit every story with this flow (default: the one for its type).
+- `--limit N` rows (default 40; a cut list counts every story by state in `more`); `--all` every row.
+
+Rows: `id`, `type`, `state`, `title`, `assignedTo`, `sprint`; the direct children as `cards` (removed left out), `todo`, `doing`, `done`, `donePct` by state category; `missing` (flow card keys with no card) and `findings` (how many the audit has) — empty when no flow applies or there is no flows.json; `lastMove`, `lastBy` (the story or card that changed last, and who), `idleDays` since then; `comments` (the story's) and `lastComment` (`author date: text`, clipped to 160 characters). The full text of a story: `workitem view <id>` (`--brief` for several).
+
+### workitem changes
+
+`azdev workitem changes [--sprint <sprint> | --story <id>] [--by <user>] [--assignedTo <user>] [--cards] [--since <when>] [--checkpoint <name>] [--peek] [--teamId <id>]` — what was done since the last check, read from each card's revisions: the team's monitor. Like `inbox`, it moves its last check forward and is never cut, since a row left out would be lost.
+
+- Scope: `--sprint` the cards in a sprint (the default: `current`); `--story <id>` the story and its direct children; `--by <user>` only what this person did — alone, across the project (`--by @me --since 7d` is what I did this week). `--assignedTo` only cards assigned to that user now.
+- `--cards` one row per card instead of one per story; `--story` always gives cards.
+- `--since` look back from `7d`, `2w`, `today`, `yesterday`, `YYYY-MM-DD` or an exact instant instead of the last check (first check: `1d`).
+- `--checkpoint <name>` which last check to read and move. Default: one per scope (`sprint:current`, `story:123`, `by:@me`), so a sprint monitor and a look at one story keep separate windows. Kept per project in `changes.json`, next to `config.json`.
+- `--peek` leave the last check where it is.
+
+Output: `since`, `cards` (how many changed), `checkpoint`, `next`.
+- Per story (default): `stories[]` — `id`, `type`, `state`, `title` of the story (`(no story)` for cards with no parent), `cards` changed, `new` (created in the window), `finished` (reached a done state, by state category), `reassigned` (owner changed), `comments`, `states` (transitions, e.g. `Active→Done 3, New→Active 2`), `by` (who, by how many cards), most changed first. `next` is the per-card detail of the same window: `--cards --since <since> --peek`.
+- Per card (`--cards`, `--story`): `stories[]` (`id`, `type`, `state`, `title`, `cards`) and `changes[]` grouped by story: `id`, `story`, type, state, title, assignee, `change` (`new` or `changed`), `by` (latest first), `last`, `comments`, `changes` — each followed field from its value before the window to its value now (`State: New → Active | AssignedTo: ∅ → Ana | Description: edited`); empty for a new card, whose state and owner are in the row. `next` reads those stories with `workitem digest`.
+
 ### workitem query
 
 `azdev workitem query [filters] [--where <wiql>] [--fields <csv>] [--orderBy <order>] [--limit N | --all] [--count | --groupBy <csv>] [--printWiql]` — a free query, newest change first. Filters combine with AND:
@@ -110,10 +134,10 @@ Field names (`--fields`, `--groupBy`, `--orderBy`, `[…]` in `--where`): aliase
 
 `azdev workitem inbox [--since <when>] [--peek]` — what reached me since the last check (cards others changed, cards taken from me, watched cards, mentions), then moves the last check to now and archives the watched cards that finished. The last check is kept per project in `inbox.json`, next to `config.json` (`azdev config paths`).
 
-- `--since` look back from `7d`, `2w`, `today`, `yesterday` or `YYYY-MM-DD` instead of the last check. The first check looks back `1d`.
+- `--since` look back from `7d`, `2w`, `today`, `yesterday`, `YYYY-MM-DD` or an exact instant (`2026-12-16T03:00:00Z`) instead of the last check. The first check looks back `1d`.
 - `--peek` leave the last check and the watch list where they are.
 
-Output: `since` (start of the window); `assigned[]` — cards assigned to me that someone else changed in the window, read from each card's history, so a later change of mine does not hide theirs: id, type, state, title, `ChangedBy` (everyone else who changed it, latest first), `ChangedDate` (the latest of their changes), `change` (`new` when created in the window, else `changed`), `url`; `removed[]` — cards someone else took from me in the window (reassigned or left with no assignee; not the ones I handed over), from each card's history: id, type, state, title, `AssignedTo` (now; empty when nobody), `RemovedBy`, `RemovedDate` (the latest time it left me), `url`; `watched[]` — the watched cards (`workitem watch`) and their direct children, not assigned to me, that someone else changed in the window, read from each card's history: id, `Watched` (the watched card it belongs to), type, state, title, `AssignedTo`, `ChangedBy`, `ChangedDate`, `change`, `url` — a card already in `assigned` or `removed` is not repeated; `closed[]` — watched cards finished: done or removed by state category (a custom state counts by its category), **and so is every direct child** — a story whose review or publication card is still open stays watched: id, type, state, title, `url`. A check without `--peek` moves them to the archive (`workitem watch --archived`); `mentions[]` — comments made in the window that mention me, not my own, newest first: card `id`, `Title`, `author`, `date`, `text`, `url`. A mention is found by my identity id in the comment, in HTML or Markdown. Mentions are looked up among the cards the `@RecentMentions` WIQL macro returns (last 30 days).
+Output: `since` (start of the window); `urlBase` (a card's browser url is it plus the card's id — rows carry only the id); `assigned[]` — cards assigned to me that someone else changed in the window, read from each card's history, so a later change of mine does not hide theirs: id, type, state, title, `ChangedBy` (everyone else who changed it, latest first), `ChangedDate` (the latest of their changes), `change` (`new` when created in the window, else `changed`); `removed[]` — cards someone else took from me in the window (reassigned or left with no assignee; not the ones I handed over), from each card's history: id, type, state, title, `AssignedTo` (now; empty when nobody), `RemovedBy`, `RemovedDate` (the latest time it left me); `watched[]` — the watched cards (`workitem watch`) and their direct children, not assigned to me, that someone else changed in the window, read from each card's history: id, `Watched` (the watched card it belongs to), type, state, title, `AssignedTo`, `ChangedBy`, `ChangedDate`, `change` — a card already in `assigned` or `removed` is not repeated; `closed[]` — watched cards finished: done or removed by state category (a custom state counts by its category), **and so is every direct child** — a story whose review or publication card is still open stays watched: id, type, state, title. A check without `--peek` moves them to the archive (`workitem watch --archived`); `mentions[]` — comments made in the window that mention me, not my own, newest first: card `id`, `Title`, `author`, `date`, `text`. A mention is found by my identity id in the comment, in HTML or Markdown. Mentions are looked up among the cards the `@RecentMentions` WIQL macro returns (last 30 days).
 
 ### workitem watch
 
@@ -209,6 +233,16 @@ Link types: `System.LinkTypes.Hierarchy-Forward` (child), `System.LinkTypes.Hier
 
 ## sprint
 
+### sprint brief
+
+`azdev sprint brief [sprint] [--mine | --assignedTo <user>] [--type <csv>] [--product] [--stuckDays N] [--top N] [--teamId <id>]` — the sprint at a glance in one call (about 2 KB), where `progress`, `aging`, `carryover`, `flow status --sprint` and `query --unassigned` would take five.
+
+- `--mine`, `--assignedTo`, `--type`, `--product` as in `sprint progress`. With a person, `unassigned` is left out; with `--assignedTo`, the flow audit too.
+- `--stuckDays N` an item in progress this many days or more in its state is stuck (default 5).
+- `--top N` rows listed per risk (default 5); each `count` covers them all.
+
+Output: `sprint`, `totals` and `pace` (as `sprint progress`), `byAssignee` (items, todo, doing, done, donePct); `stuck` (`count`, `items`: in progress the longest), `unassigned` (`count`, `items`: open with no assignee), `carriedIn` (`count`, `pct`, `items`: the most carried, with `carried` and `since`), `flow` when flows.json declares `parentTypes` (`stories`, `missingCards` — stories missing a card, `findings`, `byCard` — findings per card key); `next` — the command that lists each part whole, with the same filters.
+
 ### sprint items
 
 `azdev sprint items [sprint] [--mine] [--assignedTo <user>] [--type <t>] [--state <s>] [--open] [--limit N | --all] [--teamId <id>]` — hydrated rows of the sprint (default `current`). `--limit N` rows (default 40; a cut list counts every item by state in `more`); `--all` every item. For numbers alone, `sprint progress` or `workitem query --groupBy` answer without the rows.
@@ -237,7 +271,7 @@ Output: `sprint` (`startDate`, `finishDate`, `workingDays`, `daysElapsed` — to
 
 - An item is **carried** once for every earlier sprint (the team's, by dates) it was still unfinished in at that sprint's end — read with ASOF queries, so it reflects the board as it was. `--lookback N` earlier sprints to check (default 6). `--open` only items not finished yet.
 - flows.json `backlogSprints` (waiting lists such as a parking-lot sprint) are never counted as a sprint an item was carried from. Items fitting a card with `expectedCarryover: true` (a production publication waiting for its deploy window) go to `expected[]` instead of the count.
-- Output: `lookedBack`, `totals` (`items`, `carriedIn`, `carriedInPct`, `timesCarried`, `expected`), `byAssignee`, `carriedIn[]` (`carried` count, `from` the sprints, oldest first), `expected[]`.
+- Output: `lookedBack`, `totals` (`items`, `carriedIn`, `carriedInPct`, `timesCarried`, `expected`), `byAssignee`, `carriedIn[]` (`carried` — how many earlier sprints it was left unfinished in — and `since`, the first of them), `expected[]`.
 - A finished sprint adds `carriedOut`: the items unfinished at its end and where each is now — `moved` (to another sprint), `parked` (in a backlog sprint), `expected`, `closed late` (still in the sprint, finished after its end), `still open`, `removed` — with counts per kind.
 - Earlier sprints are the team's sprints that started before this one and ended by its first day; overlapping sprints are not earlier. `--lookback` must be at least 1.
 
@@ -410,7 +444,7 @@ Numbers over time. Every stats command takes `--mine`, `--assignedTo <user>`, `-
 
 ### config paths
 
-`azdev config paths` — `config`, `flows`, `conventions`, `templates` (the directory), `inbox` (last check of `workitem inbox`), `watch` (cards followed by `workitem watch`), each with `path` and `exists`.
+`azdev config paths` — `config`, `flows`, `conventions`, `templates` (the directory), `inbox` (last check of `workitem inbox`), `watch` (cards followed by `workitem watch`), `changes` (last checks of `workitem changes`), each with `path` and `exists`.
 
 ### config get
 

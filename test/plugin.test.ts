@@ -53,8 +53,8 @@ describe('plugin manifest', () => {
 });
 
 describe('plugin skills', () => {
-  it('has at least the cli, conventions and setup skills', () => {
-    expect(skills.map(s => s.dir).sort()).toEqual(['azdev-cli', 'conventions', 'setup']);
+  it('has the cli, conventions, management and setup skills', () => {
+    expect(skills.map(s => s.dir).sort()).toEqual(['azdev-cli', 'conventions', 'management', 'setup']);
   });
 
   for (const skill of skills) {

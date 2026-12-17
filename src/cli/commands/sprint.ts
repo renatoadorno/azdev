@@ -1,14 +1,22 @@
 import { defineCommand } from 'citty';
 import { BoardsSprintsService } from '../../services/BoardsSprintsService';
+import { ManagementService } from '../../services/ManagementService';
 import { StatsService } from '../../services/StatsService';
 import { expectedCarryoverCards } from '../../services/flowRules';
 import { globalOptions, listOptions, runService } from '../command';
 import { loadOperationalTypes, loadOptionalFlows } from '../flows';
-import { byField, fieldLists, rootList } from '../listCap';
+import { byField, commandLine, fieldLists, rootList } from '../listCap';
+import { loadTemplates } from '../templates';
 import { failUsage, parseCount, parseCsv } from '../parsers';
 import { statsFilterArgs, statsFilters } from '../statsArgs';
 
 const teamIdArg = { type: 'string' as const, description: 'Team ID (optional)' };
+
+/** The id of a `sprint summary` story entry (`{ story: { id }, inSprint, cycle }`). */
+function storyId(entry: Record<string, unknown>): unknown {
+  const story = entry.story;
+  return typeof story === 'object' && story !== null && 'id' in story ? story.id : '?';
+}
 const sprintArg = {
   type: 'positional' as const,
   description: "Sprint: 'current' (default), a number (82), a name (Sprint 82), a path or a GUID",
@@ -94,6 +102,8 @@ const summary = defineCommand({
       {
         cap: fieldLists(
           { key: 'stories', label: 'stories' },
+          // A catch-all story (support, hot fixes) holds hundreds of cards in its cycle.
+          { key: 'stories[].cycle', label: holder => `cycle cards of #${storyId(holder)}`, groupBy: byField('State') },
           { key: 'orphans', label: 'cards with no story', groupBy: byField('State') },
           { key: 'operational', label: 'operational items', groupBy: byField('State') },
         ),
@@ -163,6 +173,59 @@ const carryover = defineCommand({
   },
 });
 
+interface BriefArgs {
+  mine?: boolean;
+  assignedTo?: string;
+  type?: string;
+  product?: boolean;
+  teamId?: string;
+}
+
+/** The command that lists each part of the brief whole, with the brief's own filters. */
+function briefNext(brief: Record<string, unknown>, sprint: string, stuckDays: number, args: BriefArgs): Record<string, string> {
+  const person = args.mine ? ['--mine'] : args.assignedTo ? ['--assignedTo', args.assignedTo] : [];
+  const filters = [...person, ...(args.type ? ['--type', args.type] : []), ...(args.product ? ['--product'] : [])];
+  const team = args.teamId ? ['--teamId', args.teamId] : [];
+  const mine = args.mine ? ['--mine'] : [];
+  return {
+    stuck: commandLine(['stats', 'aging', '--sprint', sprint, '--inProgress', '--minDays', String(stuckDays), ...filters, ...team]),
+    ...(brief.unassigned ? { unassigned: commandLine(['workitem', 'query', '--sprint', sprint, '--unassigned', '--open']) } : {}),
+    carriedIn: commandLine(['sprint', 'carryover', sprint, ...filters, ...team]),
+    // The stories are found the way the flow audit finds them, so both need flows.json.
+    ...(brief.flow ? {
+      flow: commandLine(['flow', 'status', '--sprint', sprint, ...mine, ...team]),
+      stories: commandLine(['workitem', 'digest', '--sprint', sprint, ...mine, ...team]),
+    } : {}),
+  };
+}
+
+const brief = defineCommand({
+  meta: {
+    name: 'brief',
+    description: 'The sprint at a glance in one call: pace, load per person, stuck, unassigned and carried-in items, flow gaps — each a count plus its first rows, and in next the command for the rest',
+  },
+  args: {
+    ...globalOptions,
+    sprint: sprintArg,
+    ...statsFilterArgs,
+    stuckDays: { type: 'string', description: 'An item in progress this many days or more in its state is stuck', default: '5' },
+    top: { type: 'string', description: 'Rows listed per risk; the count covers them all', default: '5' },
+    teamId: teamIdArg,
+  },
+  async run({ args }) {
+    const filters = statsFilters(args);
+    const stuckDays = parseCount(args.stuckDays, '--stuckDays') ?? 0;
+    const top = parseCount(args.top, '--top') ?? 0;
+    const sprint = args.sprint ?? 'current';
+    const flows = loadOptionalFlows();
+    const templates = flows ? loadTemplates() : [];
+    await runService(ManagementService, args, async (svc) => {
+      const result = await svc.sprintBrief({ sprint, stuckDays, top, teamId: args.teamId, ...filters }, flows, templates);
+      return { ...result, next: briefNext(result, sprint, stuckDays, args) };
+    });
+  },
+});
+
 const capacity = defineCommand({
   meta: { name: 'capacity', description: 'Get sprint capacity' },
   args: {
@@ -177,5 +240,5 @@ const capacity = defineCommand({
 
 export default defineCommand({
   meta: { name: 'sprint', description: 'Sprint commands' },
-  subCommands: { list, current, items, summary, progress, carryover, capacity },
+  subCommands: { list, current, brief, items, summary, progress, carryover, capacity },
 });
