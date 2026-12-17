@@ -33,7 +33,7 @@ import {
 const STORY_FIELDS = ['System.Id', 'System.WorkItemType', 'System.State', 'System.Title', 'System.AssignedTo'];
 
 // Description and close dates feed the audit (empty tests card, tests older than a fix).
-const AUDIT_FIELDS = [
+export const AUDIT_FIELDS = [
   ...DEFAULT_HYDRATE_FIELDS,
   'System.Description',
   'Microsoft.VSTS.Common.ClosedDate',
@@ -106,49 +106,73 @@ export class FlowService extends WorkItemService {
     params: SprintFlowStatusParams,
     templates: DescriptionTemplate[] = [],
   ): Promise<Record<string, unknown>> {
+    const flows = params.flow ? [pickFlow(file, '', params.flow)[1]] : Object.values(file.flows);
+    const parentTypes = [...new Set(flows.flatMap(f => f.parentTypes ?? []))];
+    if (!params.mine && parentTypes.length === 0) {
+      throw new Error('No flow declares "parentTypes", so stories cannot be found by sprint — use --mine');
+    }
+    const { sprint, storyIds } = await this.sprintStoryIds({ ...params, types: parentTypes });
+
+    const stories = await this.hydrate(storyIds, STORY_FIELDS);
+    const audits = await this.auditStories(file, stories, params.flow, templates);
+    const rows: WorkItemRow[] = [];
+    const findings: Array<{ story: number; finding: string }> = [];
+
+    for (const story of stories) {
+      const audit = audits.get(story.id!);
+      if (!audit) continue;
+      rows.push({ ...brief(story), flow: audit.flow, missing: audit.missing.join(','), findings: audit.findings.length });
+      for (const finding of audit.findings) findings.push({ story: story.id!, finding });
+    }
+
+    return { sprint, stories: rows, findings };
+  }
+
+  /**
+   * The stories of a sprint: its items of `types`, or with `mine` the parents of my items
+   * in it (wherever those parents sit).
+   */
+  public async sprintStoryIds(params: { sprint: string; mine?: boolean; types: string[]; teamId?: string }): Promise<{ sprint: string; storyIds: number[] }> {
     const iteration = await this.resolveIteration(params.sprint, params.teamId);
     const inSprint = `[System.IterationPath] = '${wiqlEscape(iteration.path!)}'`;
-
-    let storyIds: number[];
     if (params.mine) {
       const mine = await this.hydrate(
         await this.queryIds(`SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND ${inSprint} AND ${buildFilterClauses({ mine: true }).join(' AND ')}`),
         ['System.Id', 'System.Parent'],
       );
-      storyIds = [...new Set(mine.map(r => r.Parent).filter((id): id is number => typeof id === 'number'))];
-    } else {
-      const flows = params.flow ? [pickFlow(file, '', params.flow)[1]] : Object.values(file.flows);
-      const parentTypes = [...new Set(flows.flatMap(f => f.parentTypes ?? []))];
-      if (parentTypes.length === 0) {
-        throw new Error('No flow declares "parentTypes", so stories cannot be found by sprint — use --mine');
-      }
-      storyIds = await this.queryIds(
-        `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND ${inSprint} AND [System.WorkItemType] IN (${parentTypes.map(t => `'${wiqlEscape(t)}'`).join(', ')}) ORDER BY [System.Id]`,
-      );
+      return { sprint: iteration.name!, storyIds: [...new Set(mine.map(r => r.Parent).filter((id): id is number => typeof id === 'number'))] };
     }
+    const storyIds = await this.queryIds(
+      `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND ${inSprint} AND [System.WorkItemType] IN (${params.types.map(t => `'${wiqlEscape(t)}'`).join(', ')}) ORDER BY [System.Id]`,
+    );
+    return { sprint: iteration.name!, storyIds };
+  }
 
-    const stories = await this.hydrate(storyIds, STORY_FIELDS);
-    const childrenByStory = await this.childrenOf(storyIds, AUDIT_FIELDS);
-    const rows: WorkItemRow[] = [];
-    const findings: Array<{ story: number; finding: string }> = [];
-
-    for (const story of stories) {
-      const type = String(story.WorkItemType);
-      // A parent no flow applies to (Epic, Feature…) is not audited; several flows applying is an error.
-      if (!params.flow && applicableFlows(file, type).length === 0) continue;
-      const [name, flow] = pickFlow(file, type, params.flow);
+  /**
+   * Each story's audit against its flow, keyed by story id. A parent no flow applies to
+   * (Epic, Feature…) is left out; several flows applying to one is an error. Pass the
+   * children when they were already read with the audit fields.
+   */
+  public async auditStories(
+    file: FlowsFile,
+    stories: WorkItemRow[],
+    flowName: string | undefined,
+    templates: DescriptionTemplate[] = [],
+    children?: Map<number, WorkItemRow[]>,
+  ): Promise<Map<number, { flow: string; missing: string[]; findings: string[] }>> {
+    const audited = stories.filter(story => flowName || applicableFlows(file, String(story.WorkItemType)).length > 0);
+    const childrenByStory = children ?? (await this.childrenOf(audited.map(s => s.id!), AUDIT_FIELDS));
+    const audits = new Map<number, { flow: string; missing: string[]; findings: string[] }>();
+    for (const story of audited) {
+      const [name, flow] = pickFlow(file, String(story.WorkItemType), flowName);
       const evaluation = await this.evaluate(flow, childrenByStory.get(story.id!) ?? [], story, templates);
-      const missing = evaluation.cards.filter(c => c.status === 'missing').map(c => c.key);
-      rows.push({
-        ...brief(story),
+      audits.set(story.id!, {
         flow: name,
-        missing: missing.join(','),
-        findings: evaluation.findings.length,
+        missing: evaluation.cards.filter(c => c.status === 'missing').map(c => c.key),
+        findings: evaluation.findings,
       });
-      for (const finding of evaluation.findings) findings.push({ story: story.id!, finding });
     }
-
-    return { sprint: iteration.name, stories: rows, findings };
+    return audits;
   }
 
   /**
