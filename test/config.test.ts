@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { secrets } from 'bun';
 import * as fs from 'fs';
 import {
   ExitError,
@@ -10,34 +11,38 @@ import {
   makeTempConfig,
   readConfigFile,
 } from './helpers';
-import type { SecretKind } from '../src/cli/secrets';
-
-const actualSecrets = await import('../src/cli/secrets');
-
-// Only the three IO functions are faked; key naming and env-var mapping stay real.
-// Precedence between env and keychain belongs to resolveSecret itself and is
-// covered against the real implementation in secrets.test.ts.
+// The keychain is faked at Bun.secrets, under the real secrets module, and restored
+// after each test. A mock.module of the secrets module would leak into every test
+// file that runs after this one in the same process — secrets.test.ts then tests the
+// fake, and only fails where the file order puts it after this one (Linux CI).
+// Entries are named `<kind>:<orgUrl>`; `calls` records them as [kind, orgUrl].
 const keychain = new Map<string, string>();
 const calls = { resolve: [] as string[][], store: [] as string[][], remove: [] as string[][] };
 let storeFailure: Error | null = null;
+let keychainSpies: Array<{ mockRestore(): void }> = [];
 
-mock.module('../src/cli/secrets', () => ({
-  ...actualSecrets,
-  resolveSecret: async (kind: SecretKind, orgUrl: string) => {
-    calls.resolve.push([kind, orgUrl]);
-    const value = keychain.get(`${kind}:${orgUrl}`);
-    return value ? { value, source: 'keychain' } : { value: null, source: 'none' };
-  },
-  storeSecret: async (kind: SecretKind, orgUrl: string, value: string) => {
-    calls.store.push([kind, orgUrl, value]);
-    if (storeFailure) throw storeFailure;
-    keychain.set(`${kind}:${orgUrl}`, value);
-  },
-  deleteSecret: async (kind: SecretKind, orgUrl: string) => {
-    calls.remove.push([kind, orgUrl]);
-    return keychain.delete(`${kind}:${orgUrl}`);
-  },
-}));
+function entryOf(name: string): string[] {
+  const at = name.indexOf(':');
+  return [name.slice(0, at), name.slice(at + 1)];
+}
+
+function fakeKeychain(): Array<{ mockRestore(): void }> {
+  return [
+    spyOn(secrets, 'get').mockImplementation((async ({ name }: { name: string }) => {
+      calls.resolve.push(entryOf(name));
+      return keychain.get(name) ?? null;
+    }) as never),
+    spyOn(secrets, 'set').mockImplementation((async ({ name, value }: { name: string; value: string }) => {
+      calls.store.push([...entryOf(name), value]);
+      if (storeFailure) throw storeFailure;
+      keychain.set(name, value);
+    }) as never),
+    spyOn(secrets, 'delete').mockImplementation((async ({ name }: { name: string }) => {
+      calls.remove.push(entryOf(name));
+      return keychain.delete(name);
+    }) as never),
+  ];
+}
 
 let cfg: typeof import('../src/cli/config');
 beforeAll(async () => {
@@ -57,6 +62,7 @@ beforeEach(() => {
   calls.store.length = 0;
   calls.remove.length = 0;
   storeFailure = null;
+  keychainSpies = fakeKeychain();
 
   env = createEnvGuard();
   env.set('AZDEV_PAT', undefined);
@@ -71,6 +77,7 @@ afterEach(() => {
   env.restore();
   exit.mockRestore();
   stderr.spy.mockRestore();
+  for (const spy of keychainSpies) spy.mockRestore();
   cleanupTempConfigs();
 });
 
