@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-17
+
+The release of 0.13.0: its tag exists, but its release job stopped at the tests,
+so 0.13.0 was never published. 0.13.1 is 0.13.0 with that fixed.
+
+### Fixed
+
+- Test suite: `config.test.ts` faked the keychain by mocking the whole `secrets`
+  module, and the mock leaked into the test files run after it when the real module
+  had been loaded first. In the order Linux CI runs the files, `secrets.test.ts`
+  tested the fake and failed. The keychain is now faked at `Bun.secrets`, restored
+  after each test.
+
 ## [0.13.0] - 2026-12-17
 
 Log in without the token ever touching a command line.

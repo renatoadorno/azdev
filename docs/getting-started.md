@@ -20,7 +20,7 @@ Detects your platform (macOS arm64 or Linux x86-64), downloads the binary from t
 To install a specific version, give the variable to `bash`, which runs the script (given to `curl`, it would be ignored):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/renatoadorno/azdev/main/install.sh | AZDEV_VERSION=v0.13.0 bash
+curl -fsSL https://raw.githubusercontent.com/renatoadorno/azdev/main/install.sh | AZDEV_VERSION=v0.13.1 bash
 ```
 
 Without `sha256sum` or `shasum` on the machine the script stops rather than install an unverified binary; `AZDEV_SKIP_VERIFY=1` installs anyway.
@@ -46,7 +46,7 @@ mv azdev-darwin-arm64 ~/.local/bin/azdev
 Releases are built for macOS arm64 and Linux x86-64 only. Anywhere [Bun](https://bun.sh) >= 1.2 runs (an Intel Mac, Linux arm64, Windows), build the binary from the release's tag:
 
 ```bash
-git clone --depth 1 --branch v0.13.0 https://github.com/renatoadorno/azdev.git
+git clone --depth 1 --branch v0.13.1 https://github.com/renatoadorno/azdev.git
 cd azdev && bun install
 bun build --compile src/cli/index.ts --outfile ~/.local/bin/azdev
 ```
