@@ -117,7 +117,10 @@ function parseRequiredConfigFile(): RawCliConfig {
   if (raw) return raw;
   throw new ConfigError('config_missing', [
     `Config file not found at ${configPath()}.`,
-    "Run 'azdev config set orgUrl ...' to configure.",
+    'Configure it, then log in from your own terminal:',
+    '  azdev config set orgUrl https://dev.azure.com/<org>',
+    '  azdev config set project "<project>"',
+    '  azdev login',
   ]);
 }
 
@@ -188,11 +191,10 @@ async function requireSecret(kind: SecretKind, orgUrl: string): Promise<string> 
   const { value, error } = await resolveSecret(kind, orgUrl);
   if (value) return value;
 
-  const key = configKeyFor(kind);
   throw new ConfigError('needs_login', [
-    `No ${key} found for ${orgUrl}.`,
+    `No ${configKeyFor(kind)} found for ${orgUrl}.`,
     ...(error ? [`Keychain lookup failed: ${error}`] : []),
-    `Store it with 'azdev config set ${key} <value>', or set ${envVarFor(kind)}.`,
+    `Run 'azdev login' in your own terminal (typed without echo, checked before it is kept), or set ${envVarFor(kind)}.`,
   ]);
 }
 

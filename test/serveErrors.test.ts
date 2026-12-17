@@ -31,7 +31,7 @@ describe('toServeError', () => {
   it('asks for a new token on a 401', () => {
     const error = toServeError(upstream(401));
     expect(error.kind).toBe('needs_login');
-    expect(error.hint).toContain('azdev config set personalAccessToken');
+    expect(error.hint).toContain('azdev login');
   });
 
   it.each([

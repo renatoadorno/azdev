@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-17
+
+Log in without the token ever touching a command line.
+
+### Added
+
+- `login`: stores the credential of the configured organization in the OS
+  keychain — the PAT, or the password of `username` for NTLM and Basic — typed in
+  the terminal without echo and kept only when Azure DevOps accepts it, so a
+  mistyped token never replaces a working one. It refuses to read from a pipe,
+  where an AI agent would run it. With `authType entra` it checks who you are.
+- README: "Setting up with an AI agent" — what to ask the user, in what order,
+  how to install, configure, log in and verify.
+
+### Changed
+
+- Every message about a missing or refused credential, and about a missing config,
+  points to `azdev login` instead of `config set personalAccessToken <value>`.
+- Plugin skill `setup`: asks first whether Azure DevOps is in the cloud or a server
+  of their own, the sign-in method (PAT, Entra ID, NTLM, Basic), org and project,
+  and keychain or environment variable; the user logs in with `azdev login`.
+- `install.sh` stops when it cannot verify the checksum (no `sha256sum` nor
+  `shasum`) instead of installing anyway; `AZDEV_SKIP_VERIFY=1` skips the check on
+  purpose. A binary with no entry in `SHA256SUMS` is refused.
+
+### Fixed
+
+- `docs/getting-started.md`: the version-pin example gave `AZDEV_VERSION` to
+  `curl`, so the script ignored it.
+- PAT scopes stated the same way everywhere: Work Items (Read & Write) and Project
+  and Team (Read).
+
 ## [0.12.0] - 2026-12-17
 
 A manager's questions answered in one call each.

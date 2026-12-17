@@ -12,7 +12,7 @@ These flags are available on every command:
 
 Work item IDs (`<id>`, `<cardId>`, `--targetId`) are validated as positive integers before any API call — invalid values exit `1`.
 
-Exit codes: `0` success · `1` error (API failure, invalid ID/flag) · `2` config or flows file missing, incomplete or invalid.
+Exit codes: `0` success · `1` error (API failure, invalid ID/flag) · `2` config or flows file missing, incomplete or invalid, or no credential stored (`azdev login`).
 
 Wherever a command takes a **sprint** (`--sprint`, or the positional of `sprint items/summary/capacity`), it accepts `current`, a bare number (`82`), a name (`Sprint 82`), a full path (`MyProject\Sprint 82`) or the iteration GUID. An unknown sprint fails before any write, suggesting close names.
 
@@ -23,6 +23,31 @@ Wherever a command takes a **user** (`--assignedTo`, `--to`, `assignedTo` in flo
 **Long lists stop at 40 rows.** Lists of cards (`sprint items`, `flow status --sprint`, `sprint carryover`, `workitem children`, `workitem query`…) show their first 40 rows; `--limit N` sets another number and `--all` (or `--limit 0`) shows every row. When a list is cut, the output says so itself, in every format: `more` has one row per cut list (`list`, `shown`, `total`, `by` — how the whole list splits, e.g. by state) and `all` is the command to run for every row. A result that is itself a list then becomes `{ items, more, all }`; uncut, it keeps its shape. On `query`, `mine` and `search`, `--top` is the older name of `--limit`. `workitem inbox` is never cut: it moves the last check forward, so a row left out would be lost.
 
 **Several IDs at once:** `workitem view`, `progress` and `history` take a comma-separated list (`101,102,103`) and answer for each in one call.
+
+---
+
+## login
+
+### `login`
+
+Store the credential of the configured organization in the OS keychain.
+
+```
+azdev login
+```
+
+- Reads what the configured `authType` needs — the Personal Access Token (default), or the password of `username` for NTLM and Basic — in the terminal, without echo. It refuses to read from a pipe or a script (exit `1`): the credential never sits on a command line, in the shell history or in an AI agent's transcript.
+- Checks it against Azure DevOps first and keeps it only when it is accepted: a refused one (401) is not stored, so a mistyped token never replaces a working one, and the message names the PAT scopes — **Work Items (Read & Write)** and **Project and Team (Read)**.
+- With `authType entra` it asks for nothing: it checks who you are (after `az login`) and stores nothing.
+- Needs `orgUrl` and `project` (and `username` for NTLM and Basic); a missing one exits `2` naming the command that sets it. Run it again after changing `orgUrl`: credentials are stored per organization.
+- A keychain that cannot be written (Linux without a secret service) exits `2`: set `AZDEV_PAT` or `AZDEV_PASSWORD` in the environment instead. When that variable is already set, it wins over the keychain, and `login` warns.
+- Output: `orgUrl`, `project`, `user`, `email` and `credentialSource: keychain`. Ctrl-C cancels (exit `130`) and stores nothing.
+
+```bash
+azdev config set orgUrl https://dev.azure.com/myorg
+azdev config set project MyProject
+azdev login
+```
 
 ---
 
@@ -1544,9 +1569,10 @@ azdev config show --json
 
 ### `config set`
 
-Set a configuration value. `personalAccessToken` and `password` go to the OS
-keychain instead of the config file; every other key is written to
-`~/.config/azdev/config.json` with mode `0600`.
+Set a configuration value. Every key is written to `~/.config/azdev/config.json`
+with mode `0600`, except `personalAccessToken` and `password`, which go to the OS
+keychain — but given here they sit on the command line and land in the shell
+history: store them with [`azdev login`](#login) instead.
 
 ```
 azdev config set <key> <value>
@@ -1563,7 +1589,7 @@ azdev config set <key> <value>
 azdev config set orgUrl https://dev.azure.com/myorg
 azdev config set project MyProject
 azdev config set authType entra
-azdev config set personalAccessToken <your-token>   # stored in the keychain
+azdev config set richTextFormat markdown
 ```
 
 For all available keys, see [configuration.md](./configuration.md).

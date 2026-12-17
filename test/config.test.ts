@@ -191,7 +191,8 @@ describe('resolveCliConfig — typed errors instead of exiting (the daemon keeps
     useConfig(base);
     const err = await configError();
     expect(err.kind).toBe('needs_login');
-    expect(err.hint).toContain('azdev config set personalAccessToken');
+    expect(err.hint).toContain('azdev login');
+    expect(err.hint).not.toContain('personalAccessToken <');
     expect(err.hint).toContain('AZDEV_PAT');
   });
 
@@ -258,7 +259,7 @@ describe('loadCliConfig — credential resolution', () => {
   it('exits 2 with a hint when no PAT is stored anywhere', async () => {
     useConfig(base);
     await expectExit(2, () => cfg.loadCliConfig());
-    expect(stderr.text()).toContain('azdev config set personalAccessToken');
+    expect(stderr.text()).toContain('azdev login');
     expect(stderr.text()).toContain('AZDEV_PAT');
   });
 

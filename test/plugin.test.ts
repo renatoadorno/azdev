@@ -132,6 +132,14 @@ describe('plugin skills', () => {
     expect(gaps).toEqual([]);
   });
 
+  // login is a top-level command too: the setup skill and the README send users to it.
+  it('documents the login command in both references', () => {
+    const reference = fs.readFileSync(path.join(SKILLS_DIR, 'azdev-cli/references/commands.md'), 'utf-8');
+    const docs = fs.readFileSync(path.join(ROOT, 'docs/commands.md'), 'utf-8');
+    expect(reference).toContain('### login\n');
+    expect(docs).toContain('### `login`');
+  });
+
   it('keeps the serve docs in step with the CLI: every action and flag, and the exit code of a second daemon', () => {
     const docs = fs.readFileSync(path.join(ROOT, 'docs/commands.md'), 'utf-8');
     const section = docs.slice(docs.indexOf('\n## serve\n'));

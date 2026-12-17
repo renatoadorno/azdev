@@ -180,6 +180,12 @@ export class AzureDevOpsService {
     return user.id;
   }
 
+  /** Who the credential signs in as; Azure DevOps refusing it throws (401). */
+  public async signedInAs(): Promise<{ name: string; email: string }> {
+    const { name, email } = await this.currentIdentity();
+    return { name, email };
+  }
+
   /** Id, display name and account of the authenticated user, from one connection call. */
   protected async currentIdentity(): Promise<Identity> {
     const user = await this.authenticatedUser();

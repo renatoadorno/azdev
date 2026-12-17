@@ -14,10 +14,11 @@ bun run dev:cli    # CLI
 # Build 2 standalone binaries
 bun run build.js
 
-# Install CLI binary to ~/.local/bin
-bash install.sh          # install only (binary must exist)
-bun run build:install    # build + install
-bun run install:cli      # install only (via npm script)
+# Install the local build to ~/.local/bin
+bash scripts/install-dev.sh   # install only (run build.js first)
+bun run build:install         # build + install
+bun run install:cli           # same as scripts/install-dev.sh
+# install.sh (repo root) is the user installer: it downloads a GitHub release
 
 # Tests and types
 bun run test             # bun test — unit suite, mocks the keychain
@@ -200,6 +201,10 @@ src/
     watchState.ts   — watch.json next to config.json: readWatch / updateWatch (atomic rename)
     errors.ts       — exitWithError(): 1-line stderr message (statusCode prefix, credential hint on 401) + exit;
                       AUTH_FAILED_HINT is shared with serve/errors.ts
+    login.ts        — loginPlan(): what `azdev login` asks for (PAT, password of username, or
+                      nothing for Entra) and what must be configured first; PAT_SCOPES
+    hiddenInput.ts  — readHidden(): a line from the TTY in raw mode, no echo; typeKeys() is the
+                      pure keystroke handling (Enter, backspace, Ctrl-C/D, escape sequences)
     parsers.ts      — flag validation before any API call (parseId, parseCount, parseCsv,
                       parseRichTextFormat, textOrFile for --*File flags); failUsage() exits 1
     warnings.ts     — silences DEP0169 only: azure-devops-node-api still calls the
@@ -217,6 +222,8 @@ src/
       config.ts     — show / set / get / unset / paths
       serve.ts      — `azdev serve [start|stop|status]`: a positional action, because citty
                       runs a parent's run after its subcommand
+      login.ts      — `azdev login`: reads the credential without echo (refuses without a TTY),
+                      checks it with signedInAs() through the env var, stores it only if accepted
     formatters/
       index.ts      — format(data, flags) selector
       toon.ts       — encode() from @toon-format/toon (default)
@@ -241,6 +248,16 @@ Writes (`create`, `update`, `set-state`, `assign`, `link`, `bulk-create`) print
 
 Built with `--compile --minify --bytecode`, and `--define BUILD_VERSION` carrying
 `package.json`'s version — bump it there and the binaries follow.
+
+### Releasing
+
+A version bump is released by an annotated tag on `main`, after its PR is merged:
+`git tag -a vX.Y.Z -m "vX.Y.Z — <what it brings>"` and push the tag. `release.yml`
+then tests, builds and publishes both binaries and `SHA256SUMS`. The release
+commit also adds the version's section to `CHANGELOG.md` and moves the pinned
+example in `README.md`. Push the tag right after the merge: `/azdev:setup`
+installs the release matching the plugin version, and a bump without its tag
+sends every new install to an older binary that lacks the commands the skills use.
 
 ### Data flow
 
@@ -345,6 +362,12 @@ Set values with: `azdev config set orgUrl https://dev.azure.com/myorg`
 ### Credentials
 
 Resolution order: env var → OS keychain → exit 2. **There is no fallback to the file.**
+
+`azdev login` is the way a credential gets into the keychain: typed in the TTY,
+checked, kept only if accepted. Every message that points to a missing or refused
+credential names it, never `config set personalAccessToken <value>`, which puts the
+token on a command line (shell history, an agent's transcript); `test/login.test.ts`
+guards that.
 
 | Variable | Purpose |
 |---|---|

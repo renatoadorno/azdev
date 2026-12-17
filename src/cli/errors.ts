@@ -1,7 +1,7 @@
 /** What to do after a 401 — printed by the CLI and sent by the daemon. */
 export const AUTH_FAILED_HINT = [
   "Authentication failed — check the credential source with 'azdev config show'.",
-  "Store a new token with 'azdev config set personalAccessToken <token>', or set AZDEV_PAT.",
+  "Store a new one with 'azdev login' in your own terminal, or set AZDEV_PAT.",
 ];
 
 interface CliError {
