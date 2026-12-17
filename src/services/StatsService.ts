@@ -201,7 +201,8 @@ export class StatsService extends AzureDevOpsService {
     const current = [this.inSprint(target.path!), ...this.filterConditions(params), await this.inBuckets(params.openOnly ? UNFINISHED : ACTIVE)];
     const rows = await this.hydrate(await this.idsMatching(current), PROGRESS_FIELDS);
     const carried = carriedIn(rows, ends);
-    const line = (item: (typeof carried)[number]) => ({ ...brief(item.row), carried: item.previous.length, from: item.previous.join(', ') });
+    // First sprint + count: the full sprint list repeated the same names on every row.
+    const line = (item: (typeof carried)[number]) => ({ ...brief(item.row), carried: item.previous.length, since: item.previous[0] ?? '' });
     const counted = carried.filter(item => !fitsAnyCard(expected, item.row));
     const asExpected = carried.filter(item => fitsAnyCard(expected, item.row));
 

@@ -97,7 +97,7 @@ describe('StatsService.sprintCarryover', () => {
     expect(result.lookedBack).toBe('Sprint 80, Sprint 81');
     expect(queries.some(q => q.includes("'Demo\\Sprint 100'"))).toBe(false);
     expect(result.totals).toEqual({ items: 4, carriedIn: 1, carriedInPct: 25, timesCarried: 2, expected: 1 });
-    expect((result.carriedIn as any[]).map(r => [r.id, r.carried, r.from])).toEqual([[1, 2, 'Sprint 80, Sprint 81']]);
+    expect((result.carriedIn as any[]).map(r => [r.id, r.carried, r.since])).toEqual([[1, 2, 'Sprint 80']]);
     expect((result.expected as any[]).map(r => r.id)).toEqual([2]);
     expect(result.carriedOut).toBeUndefined();
   });

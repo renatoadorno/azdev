@@ -37,7 +37,12 @@ export const HIERARCHY_REVERSE = 'System.LinkTypes.Hierarchy-Reverse';
 
 /** Browser link to a work item. */
 export function workItemWebUrl(orgUrl: string, project: string, id: number): string {
-  return `${orgUrl}/${encodeURIComponent(project)}/_workitems/edit/${id}`;
+  return `${workItemWebUrlBase(orgUrl, project)}${id}`;
+}
+
+/** Browser url of a work item without its id: a list gives it once, and each row its id. */
+export function workItemWebUrlBase(orgUrl: string, project: string): string {
+  return `${orgUrl}/${encodeURIComponent(project)}/_workitems/edit/`;
 }
 
 /** REST url of a work item, the form relations point at. */
