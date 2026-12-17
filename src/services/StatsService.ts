@@ -10,6 +10,7 @@ import type {
 } from '../interfaces/Stats';
 import { AzureDevOpsService } from './AzureDevOpsService';
 import { fitsAnyCard } from './flowRules';
+import { CONCURRENCY, mapLimit } from './mapLimit';
 import { buildWiql, groupCounts, isoDay, parseSince, queryConditions, startOfDay } from './queryBuilder';
 import {
   ageOf,
@@ -63,9 +64,6 @@ const EFFORT_FIELDS = [
   'Microsoft.VSTS.Scheduling.RemainingWork',
 ];
 
-/** Parallel requests at most, so a long lookback does not flood the API. */
-const CONCURRENCY = 6;
-
 const ACTIVE: Bucket[] = ['todo', 'doing', 'done'];
 const UNFINISHED: Bucket[] = ['todo', 'doing'];
 
@@ -74,19 +72,6 @@ interface TeamSprint {
   path: string;
   start: Date;
   finish: Date;
-}
-
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i]!);
-    }
-  });
-  await Promise.all(workers);
-  return results;
 }
 
 function sprintName(path: unknown): string {
@@ -306,6 +291,11 @@ export class StatsService extends AzureDevOpsService {
         .map(r => ({ ...brief(r), sprint: sprintName(r.IterationPath), ...ageOf(r, now) }))
         .sort((a, b) => b.daysInState - a.daysInState),
     };
+  }
+
+  /** `storyProgress` for each story, in the order given. */
+  public storiesProgress(ids: readonly number[]): Promise<Record<string, unknown>[]> {
+    return mapLimit(ids, CONCURRENCY, id => this.storyProgress({ id }));
   }
 
   // ---- throughput ---------------------------------------------------------

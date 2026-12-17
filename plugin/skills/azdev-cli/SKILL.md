@@ -5,7 +5,7 @@ description: "Azure DevOps work items through the azdev CLI. Use when the user r
 
 # azdev CLI
 
-`azdev` is the Azure DevOps CLI on this machine — 60 subcommands across 8 groups (workitem, sprint, board, project, metadata, flow, stats, config). Output defaults to toon, compact and made for agents; keep it unless the user wants `--json` or `--markdown`. `--project <name>` targets another project. Flags are camelCase: `--assignedTo`, `--descriptionFile`, `--dryRun`. `azdev serve` is a separate local daemon for long-lived clients; reading and writing cards goes through the commands below.
+`azdev` is the Azure DevOps CLI on this machine — 60 subcommands across 8 groups (workitem, sprint, board, project, metadata, flow, stats, config). Output defaults to toon, compact and made for agents; keep it unless the user wants `--json` or `--markdown`. Long lists stop at 40 rows: the output then carries `more` (each cut list's `total` and how it splits, e.g. by state) and `all` (the command for every row). Answer from `total` and `by` when they suffice; `--limit N` or `--all` only when the rows are needed. `--project <name>` targets another project. Flags are camelCase: `--assignedTo`, `--descriptionFile`, `--dryRun`. `azdev serve` is a separate local daemon for long-lived clients; reading and writing cards goes through the commands below.
 
 ## Preflight
 
@@ -21,9 +21,10 @@ One call answers each of these — reach for it before composing WIQL or chainin
 
 **Read a card**
 - Whole context (fields, description as text, parent, children, links, PRs, latest comments, image URLs) → `azdev workitem view <id>`
+- Many cards at once (a sprint review, a planning) → `azdev workitem view <id>,<id>,… --brief`: fields, parent, children and links whole, the description as its headings, the last comment clipped. Open the full `view <id>` only for the cards that need their text.
 - Comments only → `azdev workitem comments <id>`
 - Images and files → `azdev workitem attachments <id> --download "$(mktemp -d)"`, then Read each returned `path` (a temporary directory keeps attachments out of the repository)
-- What changed, by whom, when → `azdev workitem history <id>`
+- What changed, by whom, when → `azdev workitem history <id>` (several: `history <id>,<id>`, one table)
 - Children → `azdev workitem children <id> [--recursive] [--open] [--type <t>]`
 
 **List work**
@@ -54,7 +55,7 @@ One call answers each of these — reach for it before composing WIQL or chainin
 **Analyze**
 - Someone's delivery in a sprint → `azdev sprint summary <sprint> [--assignedTo <user>]` — grouped by story, with the rest of each story's cycle and operational work apart. Counting cards per assignee misreads delivery.
 - How far a sprint is → `azdev sprint progress [<sprint>] [--mine] [--daily]` — done/doing/to do by state category, % done against time elapsed (`pace`), by type and by assignee; `--daily` adds a burn-up.
-- How far a story is → `azdev workitem progress <storyId>` — its whole subtree, the sprints it spans and what is still open, for how long.
+- How far a story is → `azdev workitem progress <storyId>` — its whole subtree, the sprints it spans and what is still open, for how long. Several stories: `progress <id>,<id>,…` in one call.
 - Work pushed from sprint to sprint → `azdev sprint carryover [<sprint>] [--mine]` — items still unfinished at the end of earlier sprints, and, for a finished sprint, where its unfinished items went.
 - Delivery over time → `azdev stats throughput [--by week] [--last 6] [--mine]`; speed → `azdev stats cycle-time [--since 90d | --sprint <s>] [--by assignedTo]` (read its `boardHabits`: with a `caveat`, cards moved on the board after the work, so lead over cycle time and the caveat goes along with the numbers); what is stuck → `azdev stats aging [--mine] [--inProgress]` (`sprintOver` marks items left behind in a finished sprint).
 - Every stats command takes `--mine`, `--assignedTo`, `--type` and `--product` (leaves out flows.json `operationalTypes`). flows.json `backlogSprints` (waiting lists) and cards with `expectedCarryover` (a publication waiting for its window) keep normal process moves out of carry-over — say so when presenting the numbers.

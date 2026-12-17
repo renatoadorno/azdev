@@ -7,11 +7,13 @@ import { WorkItemViewService } from '../../services/WorkItemViewService';
 import { StatsService } from '../../services/StatsService';
 import { InboxService } from '../../services/InboxService';
 import { DEFAULT_HISTORY_FIELDS, revisionTimeline } from '../../services/history';
+import { CONCURRENCY, mapLimit } from '../../services/mapLimit';
 import { FIRST_CHECK_WINDOW, resolveSince } from '../../services/inbox';
 import { attachmentFileName } from '../../services/richText';
 import { slimWorkItem } from '../../services/workItemUtils';
-import { globalOptions, runCommand, runService } from '../command';
+import { globalOptions, listOptions, runCommand, runService } from '../command';
 import { format } from '../formatters/index';
+import { byField, capRows, eachResult, fieldLists, rootList, withMore, type Capper } from '../listCap';
 import { chooseTemplate, loadTemplates, requireTemplate } from '../templates';
 import { readLastCheck, saveLastCheck } from '../inboxState';
 import { readWatch, updateWatch } from '../watchState';
@@ -24,6 +26,7 @@ import {
   parseId,
   parseIds,
   parseJsonObject,
+  parseListLimit,
   parseOptionalId,
   parseRichTextFormat,
   textOrFile,
@@ -35,15 +38,38 @@ const formatArg = {
   description: "Format of the rich-text FIELDS written: 'html' or 'markdown' (default: config richTextFormat, else html). For the CLI output format use --json/--markdown",
 };
 const sprintArg = { type: 'string' as const, description: "Sprint: 'current', a number (82), a name (Sprint 82) or a path" };
+const idsArg = { type: 'positional' as const, description: 'Work item ID, or several comma-separated (101,102)', required: true };
+const topAlias = { type: 'string' as const, description: 'Same as --limit (its older name)' };
+const byState = byField('State');
+
+/** One id prints its result as before; several print one result per id, each capped on its own. */
+function perId(ids: readonly number[], capper: Capper): Capper {
+  return ids.length > 1 ? eachResult(ids, capper) : capper;
+}
+
+/** Revision rows, the latest kept; with several ids one table, each id cut on its own. */
+function historyCap(ids: readonly number[]): Capper {
+  return (value, limit) => {
+    if (!Array.isArray(value)) return { value, cuts: [] };
+    if (ids.length === 1) {
+      const { rows, cut } = capRows(value, 'revisions', limit, { keep: 'last' });
+      return { value: rows, cuts: cut ? [cut] : [] };
+    }
+    const rowsOf = (id: number) => value.filter(row => typeof row === 'object' && row !== null && 'id' in row && row.id === id);
+    const perItem = ids.map(id => capRows(rowsOf(id), `revisions of #${id}`, limit, { keep: 'last' }));
+    return { value: perItem.flatMap(p => p.rows), cuts: perItem.flatMap(p => (p.cut ? [p.cut] : [])) };
+  };
+}
 
 const list = defineCommand({
   meta: { name: 'list', description: 'List work items via WIQL query' },
   args: {
     ...globalOptions,
+    ...listOptions,
     query: { type: 'string', description: 'WIQL query string', default: "SELECT [System.Id], [System.Title], [System.State] FROM WorkItems WHERE [System.TeamProject] = @project ORDER BY [System.CreatedDate] DESC" },
   },
   async run({ args }) {
-    await runService(WorkItemService, args, (svc) => svc.listWorkItems(args.query!));
+    await runService(WorkItemService, args, (svc) => svc.listWorkItems(args.query!), { cap: rootList('items', { groupBy: byState }) });
   },
 });
 
@@ -73,7 +99,8 @@ const query = defineCommand({
     wiqlFile: { type: 'string', description: "Read the whole WIQL query from a file ('-' = stdin)" },
     fields: { type: 'string', description: 'Columns to return, comma-separated (short, display or reference names)' },
     orderBy: { type: 'string', description: "Order, e.g. 'changed desc' or 'priority, id' (default: changed desc)" },
-    top: { type: 'string', description: 'Max rows (0 = no limit)', default: '100' },
+    ...listOptions,
+    top: topAlias,
     count: { type: 'boolean', description: 'Only how many items match' },
     groupBy: { type: 'string', description: 'Count the matches by these fields, comma-separated (e.g. state,assignedTo)' },
     printWiql: { type: 'boolean', description: 'Print the WIQL the flags build, without running it' },
@@ -87,11 +114,13 @@ const query = defineCommand({
     if (args.count && args.groupBy) failUsage('Pass --count or --groupBy, not both');
     if (args.mine && args.assignedTo) failUsage('Pass --mine or --assignedTo, not both');
     if (args.unassigned && (args.mine || args.assignedTo)) failUsage('--unassigned excludes --mine and --assignedTo');
-    const top = parseCount(args.top, '--top');
+    const limit = parseListLimit(args);
+    // Asked of the server as WIQL $top; 0 asks for every match.
+    const top = Number.isFinite(limit) ? limit : 0;
     const parentId = parseOptionalId(args.parent, 'parent work item ID');
 
-    await runService(WorkItemService, args, (svc) =>
-      svc.queryWorkItems({
+    await runService(WorkItemService, args, async (svc) => {
+      const params = {
         types: parseCsv(args.type),
         states: parseCsv(args.state),
         openOnly: args.open,
@@ -114,8 +143,17 @@ const query = defineCommand({
         count: args.count,
         groupBy: parseCsv(args.groupBy),
         printWiql: args.printWiql,
-      }),
-    );
+      };
+      const result = await svc.queryWorkItems(params);
+      if (!top || !Array.isArray(result) || result.length < top) return result;
+      // The server was asked for `top` rows only; a count (ids, no fields) says how many match.
+      const total = await svc.queryWorkItems({ ...params, count: true }).then(
+        counted => (typeof counted === 'object' && counted !== null && 'count' in counted ? Number(counted.count) : undefined),
+        () => undefined,
+      );
+      if (total === top) return result;
+      return withMore(result, [{ label: 'matches', shown: result.length, total }], process.argv.slice(2));
+    });
   },
 });
 
@@ -144,13 +182,21 @@ const view = defineCommand({
   },
   args: {
     ...globalOptions,
-    id: { type: 'positional', description: 'Work item ID', required: true },
-    comments: { type: 'string', description: 'How many of the latest comments to include (0 = none)', default: '5' },
+    id: idsArg,
+    comments: { type: 'string', description: 'How many of the latest comments to include (0 = none; default 5, 1 with --brief)' },
+    brief: {
+      type: 'boolean',
+      description: 'Small enough for many cards: description as its headings and length, comment texts clipped, url lists as counts',
+    },
   },
   async run({ args }) {
-    const id = parseId(args.id);
+    const ids = parseIds(args.id);
     const comments = parseCount(args.comments, '--comments');
-    await runService(WorkItemViewService, args, (svc) => svc.viewWorkItem({ id, comments }));
+    await runService(WorkItemViewService, args, (svc) =>
+      ids.length === 1
+        ? svc.viewWorkItem({ id: ids[0]!, comments, brief: args.brief })
+        : svc.viewWorkItems({ ids, comments, brief: args.brief }),
+    );
   },
 });
 
@@ -235,6 +281,7 @@ const children = defineCommand({
   meta: { name: 'children', description: 'List children of a work item' },
   args: {
     ...globalOptions,
+    ...listOptions,
     id: { type: 'positional', description: 'Parent work item ID', required: true },
     recursive: { type: 'boolean', description: 'Include the whole subtree, not just direct children' },
     mine: { type: 'boolean', description: 'Only items assigned to me' },
@@ -253,6 +300,7 @@ const children = defineCommand({
         state: args.state,
         type: args.type,
       }),
+      { cap: rootList('children', { groupBy: byState }) },
     );
   },
 });
@@ -264,11 +312,17 @@ const progress = defineCommand({
   },
   args: {
     ...globalOptions,
-    id: { type: 'positional', description: 'Story (parent) work item ID', required: true },
+    ...listOptions,
+    id: { ...idsArg, description: 'Story (parent) work item ID, or several comma-separated (101,102)' },
   },
   async run({ args }) {
-    const id = parseId(args.id);
-    await runService(StatsService, args, (svc) => svc.storyProgress({ id }));
+    const ids = parseIds(args.id, 'story work item ID');
+    await runService(
+      StatsService,
+      args,
+      (svc) => (ids.length === 1 ? svc.storyProgress({ id: ids[0]! }) : svc.storiesProgress(ids)),
+      { cap: perId(ids, fieldLists({ key: 'open', label: 'open items' })) },
+    );
   },
 });
 
@@ -276,20 +330,24 @@ const history = defineCommand({
   meta: { name: 'history', description: 'Timeline of a work item: who changed which field (old → new) and when, plus comments' },
   args: {
     ...globalOptions,
-    id: { type: 'positional', description: 'Work item ID', required: true },
+    ...listOptions,
+    id: idsArg,
     fields: { type: 'string', description: 'Comma-separated fields to follow (short or full names; default: state, owner, sprint, dates, description…)' },
     allFields: { type: 'boolean', description: 'Follow every field' },
     maxText: { type: 'string', description: 'Truncate long values to N characters (0 = no limit)', default: '240' },
     raw: { type: 'boolean', description: 'Return the raw revisions (one full snapshot per revision)' },
   },
   async run({ args }) {
-    const id = parseId(args.id);
+    const ids = parseIds(args.id);
     const maxText = parseCount(args.maxText, '--maxText');
     const fields = args.allFields ? undefined : parseCsv(args.fields) ?? DEFAULT_HISTORY_FIELDS;
     await runService(WorkItemService, args, async (svc) => {
-      const revisions = await svc.getWorkItemHistory({ id });
-      return args.raw ? revisions : revisionTimeline(revisions, fields, maxText);
-    });
+      const histories = await mapLimit(ids, CONCURRENCY, async id => ({ id, revisions: await svc.getWorkItemHistory({ id }) }));
+      if (args.raw) return ids.length === 1 ? histories[0]!.revisions : histories;
+      const timelines = histories.map(({ id, revisions }) => ({ id, rows: revisionTimeline(revisions, fields, maxText) }));
+      if (ids.length === 1) return timelines[0]!.rows;
+      return timelines.flatMap(({ id, rows }) => rows.map(row => ({ id, ...row })));
+    }, { cap: args.raw ? undefined : historyCap(ids) });
   },
 });
 
@@ -297,11 +355,15 @@ const search = defineCommand({
   meta: { name: 'search', description: 'Search work items by text' },
   args: {
     ...globalOptions,
+    ...listOptions,
     query: { type: 'positional', description: 'Search text', required: true },
-    top: { type: 'string', description: 'Max results' },
+    top: topAlias,
   },
   async run({ args }) {
-    await runService(WorkItemService, args, (svc) => svc.searchWorkItems({ searchText: args.query!, top: args.top ? Number(args.top) : undefined }));
+    // Every match is read, so the cut can say how many there are and in which states.
+    await runService(WorkItemService, args, (svc) => svc.searchWorkItems({ searchText: args.query! }), {
+      cap: rootList('matches', { groupBy: byState }),
+    });
   },
 });
 
@@ -321,16 +383,20 @@ const mine = defineCommand({
   meta: { name: 'mine', description: 'Get work items assigned to me' },
   args: {
     ...globalOptions,
+    ...listOptions,
     sprint: sprintArg,
     path: { type: 'string', description: 'Iteration path filter (prefer --sprint)' },
     state: { type: 'string', description: 'State filter' },
     open: { type: 'boolean', description: 'Exclude finished states (Done/Closed/Removed/Completed)' },
-    top: { type: 'string', description: 'Max results', default: '100' },
+    top: topAlias,
   },
   async run({ args }) {
     if (args.sprint && args.path) failUsage('Pass --sprint or --path, not both');
-    await runService(WorkItemService, args, (svc) =>
-      svc.getMyWorkItems({ sprint: args.sprint, path: args.path, state: args.state, openOnly: args.open, top: Number(args.top) }),
+    await runService(
+      WorkItemService,
+      args,
+      (svc) => svc.getMyWorkItems({ sprint: args.sprint, path: args.path, state: args.state, openOnly: args.open }),
+      { cap: rootList('items', { groupBy: byState }) },
     );
   },
 });

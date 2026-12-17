@@ -1,6 +1,7 @@
 import { defineCommand } from 'citty';
 import { BoardsSprintsService } from '../../services/BoardsSprintsService';
-import { globalOptions, runService } from '../command';
+import { globalOptions, listOptions, runService } from '../command';
+import { byField, rootList } from '../listCap';
 import { parseId } from '../parsers';
 
 const list = defineCommand({
@@ -30,11 +31,14 @@ const boardItems = defineCommand({
   meta: { name: 'items', description: 'Get board items' },
   args: {
     ...globalOptions,
+    ...listOptions,
     boardId: { type: 'positional', description: 'Board ID', required: true },
     teamId: { type: 'string', description: 'Team ID (optional)' },
   },
   async run({ args }) {
-    await runService(BoardsSprintsService, args, (svc) => svc.getBoardItems({ boardId: args.boardId!, teamId: args.teamId }));
+    await runService(BoardsSprintsService, args, (svc) => svc.getBoardItems({ boardId: args.boardId!, teamId: args.teamId }), {
+      cap: rootList('cards', { groupBy: byField('State') }),
+    });
   },
 });
 

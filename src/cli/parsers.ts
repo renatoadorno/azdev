@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import type { RichTextFormat } from '../interfaces/WorkItems';
+import { LIST_LIMIT } from './listCap';
 
 /** Invalid usage: one-line message, exit 1, before any API call. */
 export function failUsage(message: string): never {
@@ -30,6 +31,24 @@ export function parseCount(value: unknown, label: string): number | undefined {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0) failUsage(`Invalid ${label}: ${value}`);
   return n;
+}
+
+/**
+ * Rows a list shows: every one with `--all` or a limit of 0, else `--limit` (or `--top`,
+ * its older name on query, mine and search), else LIST_LIMIT. More than one of them fails.
+ */
+export function parseListLimit(args: { all?: boolean; limit?: string; top?: string }): number {
+  const given = [
+    ...(args.all ? ['--all'] : []),
+    ...(args.limit !== undefined ? ['--limit'] : []),
+    ...(args.top !== undefined ? ['--top'] : []),
+  ];
+  if (given.length > 1) failUsage(`Pass only one of ${given.join(', ')}`);
+  if (args.all) return Infinity;
+  const label = args.limit !== undefined ? '--limit' : '--top';
+  const limit = parseCount(args.limit ?? args.top, label);
+  if (limit === undefined) return LIST_LIMIT;
+  return limit === 0 ? Infinity : limit;
 }
 
 /** A span in milliseconds: `0`, `500ms`, `30s`, `30m`, `2h`. */

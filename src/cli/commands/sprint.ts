@@ -2,8 +2,9 @@ import { defineCommand } from 'citty';
 import { BoardsSprintsService } from '../../services/BoardsSprintsService';
 import { StatsService } from '../../services/StatsService';
 import { expectedCarryoverCards } from '../../services/flowRules';
-import { globalOptions, runService } from '../command';
+import { globalOptions, listOptions, runService } from '../command';
 import { loadOperationalTypes, loadOptionalFlows } from '../flows';
+import { byField, fieldLists, rootList } from '../listCap';
 import { failUsage, parseCount, parseCsv } from '../parsers';
 import { statsFilterArgs, statsFilters } from '../statsArgs';
 
@@ -40,6 +41,7 @@ const items = defineCommand({
   meta: { name: 'items', description: 'Work items in a sprint (hydrated rows), with assignee/type/state filters' },
   args: {
     ...globalOptions,
+    ...listOptions,
     sprint: sprintArg,
     mine: { type: 'boolean', description: 'Only items assigned to me' },
     assignedTo: { type: 'string', description: 'Only items assigned to this user (e-mail or name)' },
@@ -49,16 +51,20 @@ const items = defineCommand({
     teamId: teamIdArg,
   },
   async run({ args }) {
-    await runService(BoardsSprintsService, args, (svc) =>
-      svc.getSprintWorkItems({
-        sprint: args.sprint,
-        teamId: args.teamId,
-        mine: args.mine,
-        assignedTo: args.assignedTo,
-        type: args.type,
-        state: args.state,
-        openOnly: args.open,
-      }),
+    await runService(
+      BoardsSprintsService,
+      args,
+      (svc) =>
+        svc.getSprintWorkItems({
+          sprint: args.sprint,
+          teamId: args.teamId,
+          mine: args.mine,
+          assignedTo: args.assignedTo,
+          type: args.type,
+          state: args.state,
+          openOnly: args.open,
+        }),
+      { cap: rootList('items', { groupBy: byField('State') }) },
     );
   },
 });
@@ -70,6 +76,7 @@ const summary = defineCommand({
   },
   args: {
     ...globalOptions,
+    ...listOptions,
     sprint: sprintArg,
     assignedTo: { type: 'string', description: 'Whose delivery (e-mail or name); default: you' },
     operational: {
@@ -80,8 +87,17 @@ const summary = defineCommand({
   },
   async run({ args }) {
     const operationalTypes = parseCsv(args.operational) ?? loadOperationalTypes();
-    await runService(BoardsSprintsService, args, (svc) =>
-      svc.getSprintSummary({ sprint: args.sprint, assignedTo: args.assignedTo, operationalTypes, teamId: args.teamId }),
+    await runService(
+      BoardsSprintsService,
+      args,
+      (svc) => svc.getSprintSummary({ sprint: args.sprint, assignedTo: args.assignedTo, operationalTypes, teamId: args.teamId }),
+      {
+        cap: fieldLists(
+          { key: 'stories', label: 'stories' },
+          { key: 'orphans', label: 'cards with no story', groupBy: byField('State') },
+          { key: 'operational', label: 'operational items', groupBy: byField('State') },
+        ),
+      },
     );
   },
 });
@@ -112,6 +128,7 @@ const carryover = defineCommand({
   },
   args: {
     ...globalOptions,
+    ...listOptions,
     sprint: sprintArg,
     ...statsFilterArgs,
     open: { type: 'boolean', description: 'Only items not finished yet' },
@@ -122,15 +139,26 @@ const carryover = defineCommand({
     const lookback = parseCount(args.lookback, '--lookback');
     if (!lookback) failUsage('--lookback must be at least 1');
     const flows = loadOptionalFlows();
-    await runService(StatsService, args, (svc) =>
-      svc.sprintCarryover({
-        sprint: args.sprint,
-        lookback,
-        openOnly: args.open,
-        teamId: args.teamId,
-        rules: { backlogSprints: flows?.backlogSprints ?? [], expected: expectedCarryoverCards(flows) },
-        ...statsFilters(args),
-      }),
+    await runService(
+      StatsService,
+      args,
+      (svc) =>
+        svc.sprintCarryover({
+          sprint: args.sprint,
+          lookback,
+          openOnly: args.open,
+          teamId: args.teamId,
+          rules: { backlogSprints: flows?.backlogSprints ?? [], expected: expectedCarryoverCards(flows) },
+          ...statsFilters(args),
+        }),
+      {
+        // carriedIn comes most carried first, so the cut keeps the worst; byAssignee counts them all.
+        cap: fieldLists(
+          { key: 'carriedIn', label: 'carried-in items' },
+          { key: 'expected', label: 'expected carry-overs' },
+          { key: 'carriedOut.items', label: 'items unfinished at the end', groupBy: byField('kind') },
+        ),
+      },
     );
   },
 });
