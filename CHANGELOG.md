@@ -7,8 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-17
+
+A manager's questions answered in one call each.
+
 ### Added
 
+- `sprint brief [sprint] [--mine | --assignedTo] [--type] [--product] [--stuckDays N] [--top N]`:
+  the sprint at a glance in about 2 KB — pace, load per person, stuck, unassigned
+  and carried-in items, flow gaps by card, each a count plus its first rows, and in
+  `next` the command that lists each part whole. It replaces five calls.
+- `workitem digest <ids> | --sprint <s> [--mine] [--type] [--flow]`: one row per
+  story — its cards by state, the flow cards it misses, when it last moved and by
+  whom, idle days, the last comment.
+- `workitem changes [--sprint | --story] [--by] [--assignedTo] [--cards] [--since]
+  [--checkpoint] [--peek]`: what was done since the last check, read from each
+  card's revisions — per story (cards changed, new, finished, reassigned, comments,
+  state transitions, who) or per card with `--cards`. One checkpoint per scope in
+  `changes.json`; `--by @me --since 7d` is what I did this week.
+- Plugin skill `management`: a manager's questions (sprint status, many stories,
+  what changed, planning, one person, retrospective), each led to one command.
+- `workitem inbox --since` takes an exact instant, such as the `since` a check printed.
+
+### Changed
+
+- toon output fills the keys a row lacks, so a list stays one table: one card with
+  no parent turned `sprint items` into blocks about six times larger.
+- `sprint carryover`: `carriedIn[].from` (every earlier sprint, on each row) is now
+  `since`, the first of them; `carried` keeps the count.
+- `workitem inbox`: rows no longer carry `url`; `urlBase` is given once.
+- `sprint summary`: each story's `cycle` is cut at the list limit too.
+
+## [0.11.0] - 2026-12-17
+
+Long lists stop at 40 rows, and several cards are read in one call.
+
+### Added
+
+- `--limit N` and `--all` on the commands that list cards (`sprint items`,
+  `summary`, `carryover`, `flow status --sprint`, `workitem children`, `query`,
+  `mine`, `search`, `list`, `progress`, `history`, `board items`). A cut list says so
+  in the output itself, in every format: `more` (total and how the whole list
+  splits) and `all` (the command for every row). `workitem inbox` is never cut.
+- `workitem view <id>,<id>… [--brief]`: several cards in one call; `--brief` gives
+  the description as its headings and length, comments clipped and url lists as
+  counts — about a fifth of the full view.
+- `workitem progress` and `workitem history` take several ids.
 - `serve [start|stop|status] [--port] [--idleExit]`: a local daemon with a cache
   of your cards for long-lived clients, speaking NDJSON over TCP on 127.0.0.1
   (protocol in `docs/serve.md`). It keeps your open cards, the current sprint and
@@ -17,6 +61,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when they change, and reads a card in full (`items.detail`) or moves it to a
   state its type allows (`items.setState`, guarded by the card's revision).
   A second daemon exits `75`.
+
+### Changed
+
+- `workitem query` and `workitem mine` show 40 rows by default (was 100), `search`
+  40 (was every match); `--top` is the older name of `--limit`. Reaching the limit
+  on `query` reports the total in `more` instead of a warning on stderr.
 
 ## [0.10.0] - 2026-10-30
 
