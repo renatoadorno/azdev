@@ -11,16 +11,19 @@ Every subcommand with every flag. Flags are camelCase. `azdev <group> <sub> --he
 
 **Writes** (`create`, `update`, `set-state`, `assign`, `link`, `bulk-create`) print a compact confirmation — id, type, state, title, assignee, parent, sprint, tags, browser `url`. `--raw` returns the full work item.
 
+**Long lists stop at 40 rows** on the commands that list `--limit` below. `--limit N` sets another number, `--all` (or `--limit 0`) shows every row; not both. A cut list is reported in the output itself: `more` has one row per cut list (`list`, `shown`, `total`, `by` — how the whole list splits, e.g. `State: New 206, Done 64`) and `all` is the exact command for every row. A result that is itself a list then prints as `{ items, more, all }`; uncut, it keeps its shape. Answer from `total` and `by` when they are enough; run `all` only when the rows themselves are needed. On `query`, `mine` and `search`, `--top` is the older name of `--limit`.
+
 ---
 
 ## workitem
 
 ### workitem view
 
-`azdev workitem view <id> [--comments N]` — the one-call context of a card.
+`azdev workitem view <id>[,<id>…] [--brief] [--comments N]` — the one-call context of a card, or of several.
 
-- `<id>` work item ID.
-- `--comments N` latest comments to include (default 5; `0` = none).
+- `<id>` work item ID, or several comma-separated: one view per id, in the order given (one missing id fails the call).
+- `--brief` small enough to read many cards: `description` and `acceptanceCriteria` become `{ chars, sections }` (their headings) or `{ chars, start }` when they have none; comment texts clipped to 400 characters; `artifacts`, `hyperlinks`, `attachments`, `images` become counts; no `url`. Fields, parent, children and links stay whole. About a fifth of the full view.
+- `--comments N` latest comments to include (default 5, 1 with `--brief`; `0` = none).
 
 Output: main fields (type, state, title, assignee, sprint, area, tags, priority, board column, dates) and `url`; `description` and `acceptanceCriteria` as text (Markdown fields decoded, HTML converted, images kept as `![](url)`); `parent`, `children`, `links` (id, type, state, title, assignee); `artifacts` (PRs, branches, commits), `hyperlinks`, `attachments`; `comments` (`total`, `shown`, `items`); `images` (every attachment URL found). Empty sections are omitted.
 
@@ -46,8 +49,9 @@ Output: main fields (type, state, title, assignee, sprint, area, tags, priority,
 
 ### workitem history
 
-`azdev workitem history <id> [--fields <csv>] [--allFields] [--maxText N] [--raw]` — one row per revision that changed a followed field or carries a comment: `rev`, `date`, `by`, `changes` (`Field: old → new | …`), `comment`.
+`azdev workitem history <id>[,<id>…] [--fields <csv>] [--allFields] [--maxText N] [--limit N | --all] [--raw]` — one row per revision that changed a followed field or carries a comment: `rev`, `date`, `by`, `changes` (`Field: old → new | …`), `comment`. Several ids: one table, each row starting with its `id`.
 
+- `--limit N` latest revisions kept per work item (default 40); `--all` every one.
 - `--fields` fields to follow (short or full names). Default: title, type, state, reason, assignee, sprint, tags, board column, parent, activated/resolved/closed dates, scheduling dates and work, description.
 - `--allFields` follow every field.
 - `--maxText N` truncate long values (default 240; `0` = no limit).
@@ -62,20 +66,23 @@ Output: main fields (type, state, title, assignee, sprint, area, tags, priority,
 
 ### workitem children
 
-`azdev workitem children <id> [--recursive] [--mine] [--open] [--state <s>] [--type <t>]` — hydrated rows: id, type, state, title, assignee, parent.
+`azdev workitem children <id> [--recursive] [--mine] [--open] [--state <s>] [--type <t>] [--limit N | --all]` — hydrated rows: id, type, state, title, assignee, parent.
 
 - `--recursive` the whole subtree.
 - `--mine` only mine. `--open` exclude Done/Closed/Removed/Completed. `--state` exact state. `--type` exact type.
+- `--limit N` rows (default 40; a cut list counts them by state in `more`); `--all` every row.
 
 ### workitem progress
 
-`azdev workitem progress <storyId>` — how far a story is, over its whole subtree.
+`azdev workitem progress <storyId>[,<storyId>…] [--limit N | --all]` — how far a story is, over its whole subtree. Several ids: one result per story, in the order given.
+
+- `--limit N` rows of `open[]` per story (default 40); `--all` every one.
 
 Output: `story` (type, state, title, assignee, `sprint`, `ageDays`, `leadTimeDays` once done, `firstActivity`, `lastDelivery`), `totals` (`items`, `todo`, `doing`, `done`, `donePct`, `removed` — removed items are left out of `items`), `effort` when items carry Effort/Story Points or Remaining Work, `sprints` the children span, `byType` and `byAssignee` (items, todo, doing, done, donePct), `open[]` with `ageDays`, `daysInState`, `daysSinceChange`, longest wait first. Buckets come from each type's state categories, so a custom state (`staging`, `Committed`) lands where the process puts it.
 
 ### workitem query
 
-`azdev workitem query [filters] [--where <wiql>] [--fields <csv>] [--orderBy <order>] [--top N] [--count | --groupBy <csv>] [--printWiql]` — a free query, newest change first. Filters combine with AND:
+`azdev workitem query [filters] [--where <wiql>] [--fields <csv>] [--orderBy <order>] [--limit N | --all] [--count | --groupBy <csv>] [--printWiql]` — a free query, newest change first. Filters combine with AND:
 
 - `--type`, `--state` one value or several, comma-separated. `--open` exclude finished states.
 - `--mine`, `--assignedTo <user>` or `--unassigned` (one of them).
@@ -86,7 +93,7 @@ Output: `story` (type, state, title, assignee, `sprint`, `ageDays`, `leadTimeDay
 - `--wiql "<query>"` or `--wiqlFile <file>` a whole WIQL query (starting with `SELECT`), run as given — no filter flags with it. Its `SELECT` columns are returned unless `--fields` says otherwise; `FROM WorkItemLinks` queries return their targets.
 
 Output:
-- Rows (default): id, type, state, title, assignee, parent; `--fields` exactly these columns, in that order, empty where an item has no value. `--orderBy "closed desc, id"` (default `changed desc`). `--top N` max rows (default 100, `0` = no limit); hitting it prints a warning.
+- Rows (default): id, type, state, title, assignee, parent; `--fields` exactly these columns, in that order, empty where an item has no value. `--orderBy "closed desc, id"` (default `changed desc`). `--limit N` max rows (default 40; `--top` is its older name); `--all` or `--limit 0` every match. Reaching the limit adds `more` with the `total` that match and `all`, the command for every row.
 - `--count` → `{ count }` over every match. `--groupBy state,assignedTo` → `{ total, groups[] }`, one row per combination with its `count`, largest first.
 - `--printWiql` → `{ wiql }`, the query the flags build, without running it.
 
@@ -94,10 +101,10 @@ Field names (`--fields`, `--groupBy`, `--orderBy`, `[…]` in `--where`): aliase
 
 ### workitem mine
 
-`azdev workitem mine [--sprint <sprint>] [--state <s>] [--open] [--top N]` — my items, newest first.
+`azdev workitem mine [--sprint <sprint>] [--state <s>] [--open] [--limit N | --all]` — my items, newest first.
 
 - `--sprint` only that sprint. `--path` full iteration path instead (not both).
-- `--state` exact state. `--open` exclude finished states. `--top N` max rows (default 100).
+- `--state` exact state. `--open` exclude finished states. `--limit N` max rows (default 40; `--top` is its older name); `--all` every item.
 
 ### workitem inbox
 
@@ -119,7 +126,7 @@ Output: `since` (start of the window); `assigned[]` — cards assigned to me tha
 
 ### workitem search
 
-`azdev workitem search <query> [--top N]` — text in title or description, newest first. `--top N` max rows.
+`azdev workitem search <query> [--limit N | --all]` — text in title or description, newest first. `--limit N` max rows (default 40; `--top` is its older name); `--all` every match.
 
 ### workitem recent
 
@@ -127,7 +134,7 @@ Output: `since` (start of the window); `assigned[]` — cards assigned to me tha
 
 ### workitem list
 
-`azdev workitem list [--query <wiql>]` — raw WIQL, hydrated with the queried columns. Default query: every item of the project, newest first. Prefer `workitem query`, which builds the WIQL from flags and also counts and groups.
+`azdev workitem list [--query <wiql>] [--limit N | --all]` — raw WIQL, hydrated with the queried columns; rows cut at `--limit` (default 40). Default query: every item of the project, newest first. Prefer `workitem query`, which builds the WIQL from flags and also counts and groups.
 
 ### workitem create
 
@@ -204,11 +211,11 @@ Link types: `System.LinkTypes.Hierarchy-Forward` (child), `System.LinkTypes.Hier
 
 ### sprint items
 
-`azdev sprint items [sprint] [--mine] [--assignedTo <user>] [--type <t>] [--state <s>] [--open] [--teamId <id>]` — hydrated rows of the sprint (default `current`).
+`azdev sprint items [sprint] [--mine] [--assignedTo <user>] [--type <t>] [--state <s>] [--open] [--limit N | --all] [--teamId <id>]` — hydrated rows of the sprint (default `current`). `--limit N` rows (default 40; a cut list counts every item by state in `more`); `--all` every item. For numbers alone, `sprint progress` or `workitem query --groupBy` answer without the rows.
 
 ### sprint summary
 
-`azdev sprint summary [sprint] [--assignedTo <user>] [--operational <csv>] [--teamId <id>]` — a person's delivery grouped by story.
+`azdev sprint summary [sprint] [--assignedTo <user>] [--operational <csv>] [--limit N | --all] [--teamId <id>]` — a person's delivery grouped by story. `--limit N` rows per list (`stories`, `orphans`, `operational`; default 40); `--all` every row.
 
 Output: `sprint`, `assignee`, `totals` (cards, done, product, operational, stories, byType), `stories[]` (`story`, `inSprint` — the person's cards in the sprint, `cycle` — the story's other cards, any assignee and sprint, with `Sprint`), `orphans` (cards with no parent), `operational`. Removed cards are left out. `--assignedTo` defaults to you; `--operational` defaults to `operationalTypes` in flows.json.
 
@@ -224,7 +231,9 @@ Output: `sprint` (`startDate`, `finishDate`, `workingDays`, `daysElapsed` — to
 
 ### sprint carryover
 
-`azdev sprint carryover [sprint] [--mine] [--assignedTo <user>] [--type <csv>] [--product] [--open] [--lookback N] [--teamId <id>]` — work pushed from sprint to sprint (default `current`).
+`azdev sprint carryover [sprint] [--mine] [--assignedTo <user>] [--type <csv>] [--product] [--open] [--lookback N] [--limit N | --all] [--teamId <id>]` — work pushed from sprint to sprint (default `current`).
+
+- `--limit N` rows per list (`carriedIn`, `expected`, `carriedOut.items`; default 40); `--all` every row. `carriedIn` comes most carried first, so a cut keeps the worst; `totals` and `byAssignee` count every item.
 
 - An item is **carried** once for every earlier sprint (the team's, by dates) it was still unfinished in at that sprint's end — read with ASOF queries, so it reflects the board as it was. `--lookback N` earlier sprints to check (default 6). `--open` only items not finished yet.
 - flows.json `backlogSprints` (waiting lists such as a parking-lot sprint) are never counted as a sprint an item was carried from. Items fitting a card with `expectedCarryover: true` (a production publication waiting for its deploy window) go to `expected[]` instead of the count.
@@ -257,7 +266,7 @@ Driven by `flows.json` (path: `azdev config paths`). A missing or invalid file e
 `azdev flow status <storyId> [--flow <name>]` or `azdev flow status --sprint <sprint> [--mine] [--flow <name>] [--teamId <id>]`
 
 - Per story: `cards[]` (`key`, `type`, `status` done|open|missing|skipped, `ids`, `state`, `assignedTo`), `findings[]`, `others[]` (children that fit no card).
-- `--sprint`: one row per story (`missing` keys, number of `findings`) plus the findings list. `--mine` only stories holding one of my cards in that sprint. `--flow` audits every story with that flow; several flows applying to one type is an error asking for it.
+- `--sprint`: one row per story (`missing` keys, number of `findings`) plus the findings list. `--limit N` rows of `stories` and `findings` (default 40; a cut `findings` list counts them by card key in `more`); `--all` every row. `--mine` only stories holding one of my cards in that sprint. `--flow` audits every story with that flow; several flows applying to one type is an error asking for it.
 
 ### flow apply
 
@@ -290,7 +299,7 @@ Driven by `flows.json` (path: `azdev config paths`). A missing or invalid file e
 
 ### board items
 
-`azdev board items <boardId> [--teamId <id>]` — cards with id, title, state, type, assignee and board column; capped at 200 with a warning on stderr.
+`azdev board items <boardId> [--limit N | --all] [--teamId <id>]` — cards with id, title, state, type, assignee and board column; at most 200 are read (a warning on stderr when hit), and `--limit N` of them shown (default 40); `--all` every card read.
 
 ### board move
 

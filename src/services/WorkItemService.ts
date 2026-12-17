@@ -165,9 +165,6 @@ export class WorkItemService extends AzureDevOpsService {
       const rows = await this.hydrate(ids, groupBy);
       return { total: ids.length, groups: groupCounts(rows, groupBy.map(shortKey)) };
     }
-    if (top && ids.length >= top) {
-      console.error(`Warning: showing the first ${top} matches — raise --top, or use --count/--groupBy for totals.`);
-    }
     // A whole WIQL query keeps its own columns unless --fields says otherwise.
     const columns = fields ?? (params.wiql ? (result.columns ?? []).map(c => c.referenceName!).filter(Boolean) : []);
     const rows = await this.hydrate(ids, columns.length ? columns : DEFAULT_HYDRATE_FIELDS);
@@ -312,10 +309,9 @@ export class WorkItemService extends AzureDevOpsService {
       project: this.config.project
     });
 
-    const top = params.top || 100;
-
-    if (queryResult.workItems) {
-      queryResult.workItems = queryResult.workItems.slice(0, top);
+    // No top: every item, and the CLI decides how many to show.
+    if (params.top && queryResult.workItems) {
+      queryResult.workItems = queryResult.workItems.slice(0, params.top);
     }
 
     return this.hydrateQueryResult(queryResult);

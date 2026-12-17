@@ -50,8 +50,15 @@ export interface ChildWorkItemsParams extends Omit<WorkItemFilters, 'assignedTo'
  */
 export interface ViewWorkItemParams {
   id: number;
-  /** How many of the latest comments to include. */
+  /** How many of the latest comments to include (default 5, or 1 when brief). */
   comments?: number;
+  /** Outline of the description, clipped comments, url lists as counts. */
+  brief?: boolean;
+}
+
+/** The same view for several work items, in the order given. */
+export interface ViewWorkItemsParams extends Omit<ViewWorkItemParams, 'id'> {
+  ids: number[];
 }
 
 /**

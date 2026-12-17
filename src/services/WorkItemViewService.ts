@@ -1,7 +1,9 @@
 import type { WorkItem, WorkItemRelation } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
 import type { AzureDevOpsConfig } from '../interfaces/AzureDevOps';
-import type { ViewWorkItemParams, WorkItemAttachmentsParams } from '../interfaces/WorkItems';
+import type { ViewWorkItemParams, ViewWorkItemsParams, WorkItemAttachmentsParams } from '../interfaces/WorkItems';
 import { WorkItemService } from './WorkItemService';
+import { briefView } from './briefView';
+import { CONCURRENCY, mapLimit } from './mapLimit';
 import {
   DEFAULT_HYDRATE_FIELDS,
   HIERARCHY_FORWARD,
@@ -113,7 +115,7 @@ export class WorkItemViewService extends WorkItemService {
       return row;
     };
 
-    const commentCount = params.comments ?? 5;
+    const commentCount = params.comments ?? (params.brief ? 1 : 5);
     const comments = commentCount > 0 ? await this.getComments({ id: params.id, top: commentCount }) : undefined;
 
     const description = this.fieldText(workItem, DESCRIPTION);
@@ -124,7 +126,7 @@ export class WorkItemViewService extends WorkItemService {
       ...(comments?.comments ?? []).flatMap(c => extractAttachmentUrls(c.text)),
     ];
 
-    return compact({
+    const view = compact({
       ...slimWorkItem(workItem, VIEW_FIELDS),
       url: this.webUrl(params.id),
       parent: relations.parentId ? brief(relations.parentId) : undefined,
@@ -142,6 +144,13 @@ export class WorkItemViewService extends WorkItemService {
         ? { total: comments.total, shown: comments.comments.length, items: comments.comments }
         : undefined,
     });
+    return params.brief ? briefView(view) : view;
+  }
+
+  /** `viewWorkItem` for each id, in the order given; one missing id fails the whole call. */
+  public viewWorkItems(params: ViewWorkItemsParams): Promise<Record<string, unknown>[]> {
+    const { ids, ...options } = params;
+    return mapLimit(ids, CONCURRENCY, id => this.viewWorkItem({ id, ...options }));
   }
 
   /** Attached files plus images embedded in the description, acceptance criteria and comments. */

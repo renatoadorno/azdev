@@ -1,8 +1,9 @@
 import { defineCommand } from 'citty';
 import { FlowService } from '../../services/FlowService';
-import { globalOptions, runCommand, runService } from '../command';
+import { globalOptions, listOptions, runCommand, runService } from '../command';
 import { flowsPath, loadFlows } from '../flows';
 import { format } from '../formatters/index';
+import { fieldLists } from '../listCap';
 import { failUsage, parseCsv, parseId, parseJsonObject, parseOptionalId } from '../parsers';
 import { loadTemplates, readCardDescriptions } from '../templates';
 import { updateWatch } from '../watchState';
@@ -17,6 +18,12 @@ function parseTitles(value: string): Record<string, string> {
   return titles as Record<string, string>;
 }
 const flowArg = { type: 'string' as const, description: "Flow name (default: the one whose parentTypes include the story's type)" };
+
+/** `tests: missing Task card` → `tests`: findings start with the card key they are about. */
+function findingCard(row: unknown): string {
+  const text = typeof row === 'string' ? row : typeof row === 'object' && row !== null && 'finding' in row ? String(row.finding) : '';
+  return text.split(':')[0] ?? '';
+}
 
 const list = defineCommand({
   meta: { name: 'list', description: 'List the flows defined in flows.json (next to config.json)' },
@@ -35,6 +42,7 @@ const status = defineCommand({
   },
   args: {
     ...globalOptions,
+    ...listOptions,
     id: parentArg,
     flow: flowArg,
     sprint: { type: 'string', description: "Audit every story of this sprint ('current', 82, Sprint 82)" },
@@ -48,10 +56,19 @@ const status = defineCommand({
     const flows = loadFlows();
 
     const templates = loadTemplates();
-    await runService(FlowService, args, (svc) =>
-      parentId
-        ? svc.flowStatus(flows, { parentId, flow: args.flow }, templates)
-        : svc.sprintFlowStatus(flows, { sprint: args.sprint!, flow: args.flow, mine: args.mine, teamId: args.teamId }, templates),
+    await runService(
+      FlowService,
+      args,
+      (svc) =>
+        parentId
+          ? svc.flowStatus(flows, { parentId, flow: args.flow }, templates)
+          : svc.sprintFlowStatus(flows, { sprint: args.sprint!, flow: args.flow, mine: args.mine, teamId: args.teamId }, templates),
+      {
+        cap: fieldLists(
+          { key: 'stories', label: 'stories' },
+          { key: 'findings', label: 'findings', groupBy: { name: 'card', of: findingCard } },
+        ),
+      },
     );
   },
 });

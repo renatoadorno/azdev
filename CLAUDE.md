@@ -100,6 +100,10 @@ src/
                        parsing that throws on a malformed file instead of reading it empty
     descriptionTemplates.ts — template fill + checkDescription (a template is a model:
                               missing, untouched or leftover <…> prompts are refused)
+    briefView.ts     — `view --brief`: description as headings + length, comments clipped,
+                       url lists as counts
+    mapLimit.ts      — mapLimit + CONCURRENCY, for batches of ids (view/progress/history
+                       with several ids, stats lookbacks)
     fieldNames.ts    — field aliases and name → reference name resolution
     queryBuilder.ts  — query flags → WIQL, relative dates (7d/2w), [short] names in --where
     stats.ts         — state buckets from state categories, totals, working days, pace,
@@ -165,8 +169,11 @@ src/
     snapshot.ts     — snapshot-<hash>.json in cacheDir(), 0600, ignored on schema/org/project mismatch
   cli/
     index.ts        — CLI entry point (citty), registers command groups
-    command.ts      — globalOptions + runService()/runCommand(): the body every
-                      subcommand shares (load config, apply --project, format, handle errors)
+    command.ts      — globalOptions, listOptions (--all/--limit) + runService()/runCommand():
+                      the body every subcommand shares (load config, apply --project, cut long
+                      lists through the command's `cap`, format, handle errors)
+    listCap.ts      — LIST_LIMIT (40) and the cappers (rootList, fieldLists, eachResult):
+                      a cut list adds `more` and `all` to the output itself, every format
     config.ts       — configPath() / loadCliConfig() / writeCliConfig() / unsetCliConfig()
                       Non-secret config → ~/.config/azdev/config.json (mode 0600)
                       resolveCliConfig() throws ConfigError (config_missing, config_invalid,
@@ -275,7 +282,10 @@ const mine = defineCommand({
 ```
 
 `runService` owns the shared body — config load, `--project` override, output
-formatting and `exitWithError`. Do not re-implement it per subcommand. Argument
+formatting and `exitWithError`. Do not re-implement it per subcommand. A command
+that returns a list of cards spreads `...listOptions` and passes `{ cap }`
+(`rootList`, `fieldLists`) so the list stops at 40 rows unless `--limit`/`--all`;
+`workitem inbox` is never cut, since it consumes what it shows. Argument
 parsing that must run *before* the call (e.g. `parseId`) stays above it; a
 non-default view goes in an `async` callback that returns the value to print.
 
