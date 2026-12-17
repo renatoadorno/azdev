@@ -5,7 +5,7 @@ description: "Azure DevOps work items through the azdev CLI. Use when the user r
 
 # azdev CLI
 
-`azdev` is the Azure DevOps CLI on this machine — 60 subcommands across 8 groups (workitem, sprint, board, project, metadata, flow, stats, config). Output defaults to toon, compact and made for agents; keep it unless the user wants `--json` or `--markdown`. Long lists stop at 40 rows: the output then carries `more` (each cut list's `total` and how it splits, e.g. by state) and `all` (the command for every row). Answer from `total` and `by` when they suffice; `--limit N` or `--all` only when the rows are needed. `--project <name>` targets another project. Flags are camelCase: `--assignedTo`, `--descriptionFile`, `--dryRun`. `azdev serve` is a separate local daemon for long-lived clients; reading and writing cards goes through the commands below.
+`azdev` is the Azure DevOps CLI on this machine — 63 subcommands across 8 groups (workitem, sprint, board, project, metadata, flow, stats, config). Output defaults to toon, compact and made for agents; keep it unless the user wants `--json` or `--markdown`. Long lists stop at 40 rows: the output then carries `more` (each cut list's `total` and how it splits, e.g. by state) and `all` (the command for every row). Answer from `total` and `by` when they suffice; `--limit N` or `--all` only when the rows are needed. `--project <name>` targets another project. Flags are camelCase: `--assignedTo`, `--descriptionFile`, `--dryRun`. `azdev serve` is a separate local daemon for long-lived clients; reading and writing cards goes through the commands below.
 
 ## Preflight
 
@@ -53,6 +53,7 @@ One call answers each of these — reach for it before composing WIQL or chainin
 - Card titles are the flows.json ones filled with the story title. A feature named apart from its story → `--name "<feature>"`; one card's whole title → `--titles '{"<key>":"<title>"}'` (it must still match the card's `match`, or the row comes back `conflict`)
 
 **Analyze**
+- A manager's question — how a sprint is going, many stories at once, what changed since the last look, planning — → the **management** skill: `sprint brief`, `workitem digest`, `workitem changes` answer each in one call.
 - Someone's delivery in a sprint → `azdev sprint summary <sprint> [--assignedTo <user>]` — grouped by story, with the rest of each story's cycle and operational work apart. Counting cards per assignee misreads delivery.
 - How far a sprint is → `azdev sprint progress [<sprint>] [--mine] [--daily]` — done/doing/to do by state category, % done against time elapsed (`pace`), by type and by assignee; `--daily` adds a burn-up.
 - How far a story is → `azdev workitem progress <storyId>` — its whole subtree, the sprints it spans and what is still open, for how long. Several stories: `progress <id>,<id>,…` in one call.

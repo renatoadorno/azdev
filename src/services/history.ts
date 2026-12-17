@@ -52,7 +52,8 @@ export interface TimelineEvent {
   comment?: string;
 }
 
-function plain(value: unknown, maxText: number): string {
+/** A field value as one line of text: identities by name, HTML as text, `∅` when empty. */
+export function plain(value: unknown, maxText: number): string {
   if (value === undefined || value === null || value === '') return EMPTY;
   if (typeof value === 'object' && !Array.isArray(value)) {
     const identity = value as { displayName?: string; uniqueName?: string };

@@ -19,7 +19,7 @@ import {
   suggestIterations,
   type SlimIterationNode,
 } from "./iterations";
-import { ME, slimWorkItem, workItemWebUrl, type WorkItemRow } from "./workItemUtils";
+import { ME, slimWorkItem, workItemWebUrl, workItemWebUrlBase, type WorkItemRow } from "./workItemUtils";
 import type { Identity } from "../interfaces/Sync";
 import { resolveField, resolveFieldOffline, suggestFields, type FieldDefinition } from "./fieldNames";
 import { bucketOf, categoriesFrom, type Bucket, type StateCategories } from "./stats";
@@ -153,6 +153,11 @@ export class AzureDevOpsService {
   /** Browser link to a work item. */
   protected webUrl(id: number): string {
     return workItemWebUrl(this.config.orgUrl, this.config.project, id);
+  }
+
+  /** `webUrl` without the id, given once for a list whose rows carry only their id. */
+  protected webUrlBase(): string {
+    return workItemWebUrlBase(this.config.orgUrl, this.config.project);
   }
 
   private authenticatedUser() {

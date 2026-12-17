@@ -86,13 +86,25 @@ export function rootList(label: string, options: ListOptions = {}): Capper {
 }
 
 export interface FieldList extends ListOptions {
-  /** Key of the list in the result; `a.b` reaches into a nested object. */
+  /**
+   * Key of the list in the result: `a.b` reaches into a nested object, `a[].b` into
+   * every element of the list `a` (each element's list is cut on its own).
+   */
   key: string;
-  label: string;
+  /** What the list holds; a function names it from the object holding it (`cycle of #12`). */
+  label: string | ((holder: Record<string, unknown>) => string);
+}
+
+function capEach(record: Record<string, unknown>, key: string, rest: string[], spec: FieldList, limit: number): Capped {
+  const list = record[key];
+  if (!Array.isArray(list) || rest.length === 0) return { value: record, cuts: [] };
+  const each = list.map(item => (isRecord(item) ? capPath(item, rest, spec, limit) : { value: item, cuts: [] }));
+  return { value: { ...record, [key]: each.map(e => e.value) }, cuts: each.flatMap(e => e.cuts) };
 }
 
 function capPath(record: Record<string, unknown>, path: string[], spec: FieldList, limit: number): Capped {
   const [head, ...rest] = path;
+  if (head?.endsWith('[]')) return capEach(record, head.slice(0, -2), rest, spec, limit);
   const inner = head === undefined ? undefined : record[head];
   if (head === undefined || inner === undefined) return { value: record, cuts: [] };
   if (rest.length) {
@@ -101,7 +113,8 @@ function capPath(record: Record<string, unknown>, path: string[], spec: FieldLis
     return { value: { ...record, [head]: nested.value }, cuts: nested.cuts };
   }
   if (!Array.isArray(inner)) return { value: record, cuts: [] };
-  const { rows, cut } = capRows(inner, spec.label, limit, spec);
+  const label = typeof spec.label === 'function' ? spec.label(record) : spec.label;
+  const { rows, cut } = capRows(inner, label, limit, spec);
   return { value: { ...record, [head]: rows }, cuts: cut ? [cut] : [] };
 }
 
@@ -136,6 +149,11 @@ function shellQuote(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
+/** A command ready to paste: `azdev` and the arguments, quoted where the shell would split them. */
+export function commandLine(args: readonly string[]): string {
+  return ['azdev', ...args.map(shellQuote)].join(' ');
+}
+
 /** The command line that was run, its limit swapped for `--all`: what to run to see every row. */
 export function rerunWithAll(argv: readonly string[]): string {
   const LIMIT_FLAGS = ['--limit', '--top'];
@@ -149,7 +167,7 @@ export function rerunWithAll(argv: readonly string[]): string {
     }
     kept.push(arg);
   }
-  return ['azdev', ...kept.map(shellQuote), '--all'].join(' ');
+  return commandLine([...kept, '--all']);
 }
 
 /**

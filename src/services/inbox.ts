@@ -9,8 +9,12 @@ import { buildWiql, parseSince } from './queryBuilder';
 /** How far the very first check looks back. */
 export const FIRST_CHECK_WINDOW = '1d';
 
+// An exact instant, such as the `since` a check printed, repeats that same window.
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i;
+
 /** Start of the window: `--since` wins, then the stored last check, then the first-check window. */
 export function resolveSince(flag: string | undefined, lastCheck: string | undefined, now = new Date()): Date {
+  if (flag && INSTANT.test(flag.trim())) return new Date(flag.trim());
   if (flag) return parseSince(flag, now);
   const stored = lastCheck ? new Date(lastCheck) : undefined;
   if (stored && !Number.isNaN(stored.getTime())) return stored;

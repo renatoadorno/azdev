@@ -40,7 +40,7 @@ This repo exposes Azure DevOps **task and project management** capabilities via 
 
 - **CLI** (`dist/azdev-*`) — uses `citty`, outputs toon-format by default (token-efficient), with `--json` and `--markdown` flags
 
-**Active modules:** WorkItems, BoardsSprints, Projects, Metadata, Flows, Stats.
+**Active modules:** WorkItems, BoardsSprints, Projects, Metadata, Flows, Stats, Management.
 
 ### Layer structure
 
@@ -84,6 +84,11 @@ src/
                              state write carries `rev` as a `test /rev` op)
     StatsService.ts        — sprint progress/carryover, story progress, throughput,
                              cycle time, aging; past board states through WIQL ASOF
+    ManagementService.ts   — extends FlowService, composes a StatsService: sprintBrief
+                             (`sprint brief`) and storyDigest (`workitem digest`)
+    ChangesService.ts      — `workitem changes`: cards of a sprint/story/person changed since
+                             a check, each read off its revisions (revisionsSince, shared
+                             with the inbox from WorkItemService)
     *Service.ts     — Other domain services extending AzureDevOpsService
     Pure modules (no network, unit-tested):
     rawItem.ts       — toRawItem / slimIdentities: API work item → the cache's RawItem
@@ -102,6 +107,12 @@ src/
                               missing, untouched or leftover <…> prompts are refused)
     briefView.ts     — `view --brief`: description as headings + length, comments clipped,
                        url lists as counts
+    sprintBrief.ts   — `sprint brief` assembled from progress, aging, carry-over, unassigned
+                       and the flow audit: each risk a count plus its first rows
+    digest.ts        — `workitem digest` row: a story's cards by state, flow gaps, last move,
+                       idle days, last comment
+    changes.ts       — `workitem changes`: a card's revisions folded into one row per window
+                       (each field before → now), and the rows rolled up per story
     mapLimit.ts      — mapLimit + CONCURRENCY, for batches of ids (view/progress/history
                        with several ids, stats lookbacks)
     fieldNames.ts    — field aliases and name → reference name resolution
@@ -184,6 +195,8 @@ src/
     templates.ts    — templates/ next to config.json: loadTemplates(), chooseTemplate() (type
                       default, --template, --noTemplate), readCardDescriptions() for flow apply
     inboxState.ts   — inbox.json next to config.json: last check per project (read/save)
+    changesState.ts — changes.json next to config.json: last check per project and
+                      checkpoint name (default: one per scope, e.g. sprint:current)
     watchState.ts   — watch.json next to config.json: readWatch / updateWatch (atomic rename)
     errors.ts       — exitWithError(): 1-line stderr message (statusCode prefix, credential hint on 401) + exit;
                       AUTH_FAILED_HINT is shared with serve/errors.ts
@@ -193,8 +206,9 @@ src/
                       legacy url.parse() (VsoClient.js/WebApi.js, still there in v17)
     statsArgs.ts    — filter flags every stats command shares (--mine/--assignedTo/--type/--product)
     commands/       — One file per command group; each calls services directly
-      workitem.ts   — 24 subcommands
-      sprint.ts     — 7 subcommands
+      workitem.ts   — 26 subcommands (digest and changes come from management.ts)
+      management.ts — workitem digest / changes: a manager's questions in one call
+      sprint.ts     — 8 subcommands
       board.ts      — 5 subcommands
       project.ts    — 10 subcommands
       metadata.ts   — 3 subcommands (types, fields, tags)
@@ -248,6 +262,8 @@ plugin/
   skills/conventions/        — reads/creates the per-user conventions.md and flows.json
     assets/                  — conventions.template.md, flows.example.json
   skills/setup/              — /azdev:setup: binary matching the plugin version, org, project, token
+  skills/management/         — a manager's questions → one command each (sprint brief,
+                               workitem digest, workitem changes), drilling down via next/all
 ```
 
 `test/plugin.test.ts` enforces what `claude plugin validate` does not check (`serve` has no

@@ -67,6 +67,16 @@ describe('cappers', () => {
     expect(result.carriedIn).toHaveLength(5);
   });
 
+  it('fieldLists cuts the list inside every element with a[].b, naming each from its holder', () => {
+    const result = { stories: [{ story: { id: 7 }, cycle: rows(3) }, { story: { id: 8 }, cycle: rows(1) }] };
+    const { value, cuts } = fieldLists({
+      key: 'stories[].cycle',
+      label: holder => `cycle cards of #${(holder.story as { id: number }).id}`,
+    })(result, 2);
+    expect(value).toEqual({ stories: [{ story: { id: 7 }, cycle: rows(2) }, { story: { id: 8 }, cycle: rows(1) }] });
+    expect(cuts).toEqual([{ label: 'cycle cards of #7', shown: 2, total: 3 }]);
+  });
+
   it('eachResult cuts each result on its own and names its id', () => {
     const { value, cuts } = eachResult([7, 8], fieldLists({ key: 'open', label: 'open items' }))(
       [{ open: rows(3) }, { open: rows(1) }],

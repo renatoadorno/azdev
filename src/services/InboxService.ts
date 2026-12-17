@@ -1,5 +1,5 @@
 import { CommentSortOrder } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
-import type { Comment, WorkItem } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
+import type { Comment } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
 import type { AzureDevOpsConfig } from '../interfaces/AzureDevOps';
 import type { InboxParams } from '../interfaces/WorkItems';
 import { WorkItemService } from './WorkItemService';
@@ -18,9 +18,6 @@ import {
 
 /** The page the comment API serves at most. */
 const COMMENTS_PAGE = 200;
-
-/** Revisions read per call, walking back from the latest: a window rarely holds more. */
-const REVISIONS_PAGE = 50;
 
 const ASSIGNED_FIELDS = [
   'System.WorkItemType',
@@ -50,11 +47,12 @@ export interface InboxMention {
   author?: string;
   date?: string;
   text?: string;
-  url: string;
 }
 
 export interface Inbox {
   since: string;
+  /** A card's browser url is this plus its id; rows carry only the id. */
+  urlBase: string;
   assigned: Record<string, unknown>[];
   removed: Record<string, unknown>[];
   watched: Record<string, unknown>[];
@@ -113,6 +111,7 @@ export class InboxService extends WorkItemService {
     const removedIds = new Set(removed.map(row => row.id));
     return {
       since: params.since.toISOString(),
+      urlBase: this.webUrlBase(),
       assigned,
       removed,
       watched: watched.filter(row => !removedIds.has(row.id)),
@@ -146,7 +145,7 @@ export class InboxService extends WorkItemService {
     const cards = await this.hydrate(ids, fields);
     const rows = await Promise.all(cards.map(async ({ Rev, CreatedDate, ...card }) => {
       const others = changesByOthers(await this.revisionsSince(card.id, Rev, since), userId, since);
-      return others && { ...card, ...others, change: changeKind(CreatedDate, since), url: this.webUrl(card.id) };
+      return others && { ...card, ...others, change: changeKind(CreatedDate, since) };
     }));
     return rows
       .filter((row): row is NonNullable<typeof row> => row !== undefined)
@@ -165,9 +164,7 @@ export class InboxService extends WorkItemService {
     const isClosed = (row: Record<string, unknown>) => closedBuckets.includes(bucket(row));
     const closed = cards.filter(isClosed);
     const children = await this.childrenOf(closed.map(card => card.id), CLOSED_FIELDS);
-    return closed
-      .filter(card => (children.get(card.id) ?? []).every(isClosed))
-      .map(card => ({ ...card, url: this.webUrl(card.id) }));
+    return closed.filter(card => (children.get(card.id) ?? []).every(isClosed));
   }
 
   private async removedSince(since: Date, userId: string): Promise<Record<string, unknown>[]> {
@@ -175,29 +172,11 @@ export class InboxService extends WorkItemService {
     const cards = await this.hydrate(ids, REMOVED_FIELDS);
     const rows = await Promise.all(cards.map(async ({ Rev, ...card }) => {
       const removal = removalFromUser(await this.revisionsSince(card.id, Rev, since), userId, since);
-      return removal && { ...card, AssignedTo: card.AssignedTo ?? '', ...removal, url: this.webUrl(card.id) };
+      return removal && { ...card, AssignedTo: card.AssignedTo ?? '', ...removal };
     }));
     return rows
       .filter((row): row is NonNullable<typeof row> => row !== undefined)
       .sort((a, b) => b.RemovedDate.localeCompare(a.RemovedDate));
-  }
-
-  /**
-   * Revisions of a card from the latest back, page by page, until one predates `since` —
-   * an old card is not read whole. Revision numbers run 1..Rev, so `skip` addresses them.
-   */
-  private async revisionsSince(id: number, rev: number, since: Date): Promise<WorkItem[]> {
-    const witApi = await this.getWorkItemTrackingApi();
-    const pages: WorkItem[][] = [];
-    for (let end = rev; end > 0;) {
-      const skip = Math.max(0, end - REVISIONS_PAGE);
-      const page = (await witApi.getRevisions(id, end - skip, skip, undefined, this.config.project)) ?? [];
-      pages.unshift(page);
-      const oldest = page[0]?.fields?.['System.ChangedDate'];
-      if (!oldest || new Date(oldest) < since) break;
-      end = skip;
-    }
-    return pages.flat();
   }
 
   private async mentionsSince(since: Date, userId: string): Promise<InboxMention[]> {
@@ -207,7 +186,7 @@ export class InboxService extends WorkItemService {
       const comments = mentionsOf(await this.commentsSince(card.id, since), userId, since);
       return comments.map(comment => {
         const { author, date, text } = this.slimComment(comment);
-        return { id: card.id, Title: card.Title, author, date, text, url: this.webUrl(card.id) };
+        return { id: card.id, Title: card.Title, author, date, text };
       });
     }));
     return perCard.flat().sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));

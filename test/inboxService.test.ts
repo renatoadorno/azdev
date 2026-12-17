@@ -134,13 +134,15 @@ function makeService({ assigned = [] as number[], removed = [] as number[], watc
 describe('InboxService.inbox — cards assigned to me', () => {
   it('reads each card’s history: a colleague’s change survives a later one of mine', async () => {
     const { svc, wiql } = makeService({ assigned: [11, 10, 12] });
-    const { since, assigned } = await svc.inbox({ since: SINCE });
+    const { since, urlBase, assigned } = await svc.inbox({ since: SINCE });
 
     expect(since).toBe('2026-10-06T12:00:00.000Z');
+    // Rows carry the id; the url is given once.
+    expect(urlBase).toBe(`${ORG}/Demo/_workitems/edit/`);
     expect(wiql.map(call => call[2])).toEqual([true, true, true]);
     expect(assigned).toEqual([
-      { id: 10, WorkItemType: 'Task', State: 'New', Title: 'Criada pela Ana', ChangedBy: 'Ana', ChangedDate: '2026-10-06T12:40:00.000Z', change: 'new', url: `${ORG}/Demo/_workitems/edit/10` },
-      { id: 11, WorkItemType: 'Bug', State: 'Done', Title: 'Bia e depois eu', ChangedBy: 'Bia', ChangedDate: '2026-10-06T12:10:00.000Z', change: 'changed', url: `${ORG}/Demo/_workitems/edit/11` },
+      { id: 10, WorkItemType: 'Task', State: 'New', Title: 'Criada pela Ana', ChangedBy: 'Ana', ChangedDate: '2026-10-06T12:40:00.000Z', change: 'new' },
+      { id: 11, WorkItemType: 'Bug', State: 'Done', Title: 'Bia e depois eu', ChangedBy: 'Bia', ChangedDate: '2026-10-06T12:10:00.000Z', change: 'changed' },
     ]);
   });
 
@@ -163,8 +165,8 @@ describe('InboxService.inbox — cards taken from me', () => {
     const { removed } = await svc.inbox({ since: SINCE });
 
     expect(removed).toEqual([
-      { id: 30, WorkItemType: 'Task', State: 'Doing', Title: 'Ana tirou de mim', AssignedTo: 'Bia', RemovedBy: 'Ana', RemovedDate: '2026-10-06T12:20:00.000Z', url: `${ORG}/Demo/_workitems/edit/30` },
-      { id: 33, WorkItemType: 'Bug', State: 'New', Title: 'Ficou sem responsável', AssignedTo: '', RemovedBy: 'Ana', RemovedDate: '2026-10-06T12:05:00.000Z', url: `${ORG}/Demo/_workitems/edit/33` },
+      { id: 30, WorkItemType: 'Task', State: 'Doing', Title: 'Ana tirou de mim', AssignedTo: 'Bia', RemovedBy: 'Ana', RemovedDate: '2026-10-06T12:20:00.000Z' },
+      { id: 33, WorkItemType: 'Bug', State: 'New', Title: 'Ficou sem responsável', AssignedTo: '', RemovedBy: 'Ana', RemovedDate: '2026-10-06T12:05:00.000Z' },
     ]);
   });
 });
@@ -187,8 +189,8 @@ describe('InboxService.inbox — mentions', () => {
     const { mentions } = await svc.inbox({ since: SINCE });
 
     expect(mentions).toEqual([
-      { id: 21, Title: 'Review B', author: 'Ana', date: '2026-10-06T12:50:00.000Z', text: `@<${ME.toUpperCase()}> segue a análise`, url: `${ORG}/Demo/_workitems/edit/21` },
-      { id: 20, Title: 'Review A', author: 'Ana', date: '2026-10-06T12:30:00.000Z', text: '@Renato revisa o PR', url: `${ORG}/Demo/_workitems/edit/20` },
+      { id: 21, Title: 'Review B', author: 'Ana', date: '2026-10-06T12:50:00.000Z', text: `@<${ME.toUpperCase()}> segue a análise` },
+      { id: 20, Title: 'Review A', author: 'Ana', date: '2026-10-06T12:30:00.000Z', text: '@Renato revisa o PR' },
     ]);
   });
 
@@ -217,8 +219,8 @@ describe('InboxService.inbox — watched cards', () => {
     expect((wiql.find(call => (call[0] as { query: string }).query.includes('OR [System.Parent]'))![0] as { query: string }).query)
       .toContain('([System.Id] IN (40) OR [System.Parent] IN (40)) AND [System.AssignedTo] <> @me');
     expect(watched).toEqual([
-      { id: 41, Watched: 40, WorkItemType: 'Review', State: 'New', Title: 'Code review', AssignedTo: 'Bia', ChangedBy: 'Bia', ChangedDate: '2026-10-06T12:45:00.000Z', change: 'changed', url: `${ORG}/Demo/_workitems/edit/41` },
-      { id: 40, Watched: 40, WorkItemType: 'Product Backlog Item', State: 'publishing', Title: 'Governança S3', AssignedTo: 'Bia', ChangedBy: 'Ana', ChangedDate: '2026-10-06T12:30:00.000Z', change: 'changed', url: `${ORG}/Demo/_workitems/edit/40` },
+      { id: 41, Watched: 40, WorkItemType: 'Review', State: 'New', Title: 'Code review', AssignedTo: 'Bia', ChangedBy: 'Bia', ChangedDate: '2026-10-06T12:45:00.000Z', change: 'changed' },
+      { id: 40, Watched: 40, WorkItemType: 'Product Backlog Item', State: 'publishing', Title: 'Governança S3', AssignedTo: 'Bia', ChangedBy: 'Ana', ChangedDate: '2026-10-06T12:30:00.000Z', change: 'changed' },
     ]);
     // Taken from me under the watched story: listed once, in `removed`.
     expect(removed.map(row => row.id)).toEqual([30]);
@@ -241,8 +243,8 @@ describe('InboxService.inbox — watched cards that closed', () => {
     const { closed } = await svc.inbox({ since: SINCE, watched: [40, 50, 60, 70] });
 
     expect(closed).toEqual([
-      { id: 50, WorkItemType: 'Product Backlog Item', State: 'Done', Title: 'Fechada de verdade', url: `${ORG}/Demo/_workitems/edit/50` },
-      { id: 70, WorkItemType: 'Product Backlog Item', State: 'Removed', Title: 'Descartada', url: `${ORG}/Demo/_workitems/edit/70` },
+      { id: 50, WorkItemType: 'Product Backlog Item', State: 'Done', Title: 'Fechada de verdade' },
+      { id: 70, WorkItemType: 'Product Backlog Item', State: 'Removed', Title: 'Descartada' },
     ]);
   });
 });

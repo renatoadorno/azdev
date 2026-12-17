@@ -29,6 +29,12 @@ describe('resolveSince', () => {
     expect(resolveSince('2026-10-01', '2026-10-05T10:00:00.000Z', NOW)).toEqual(new Date(2026, 9, 1));
   });
 
+  // The `since` a check printed repeats that window (`changes --cards --since <it> --peek`).
+  it('takes an exact instant as --since', () => {
+    expect(resolveSince('2026-10-05T10:00:00.123Z', undefined, NOW)).toEqual(new Date('2026-10-05T10:00:00.123Z'));
+    expect(resolveSince('2026-10-05T07:00-03:00', undefined, NOW)).toEqual(new Date('2026-10-05T10:00:00Z'));
+  });
+
   it('starts from the stored last check, to the instant', () => {
     expect(resolveSince(undefined, '2026-10-05T10:00:00.123Z', NOW)).toEqual(new Date('2026-10-05T10:00:00.123Z'));
   });

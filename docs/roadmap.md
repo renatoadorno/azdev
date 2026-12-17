@@ -1,20 +1,15 @@
 # Roadmap
 
-Planned features, in the order they are expected to land. Nothing here is implemented yet.
+Planned features, in the order they are expected to land.
 
 One rule decides what gets in: azdev only shows what Azure DevOps already knows. A feature that needs someone to type data by hand (time spent, energy, focus) stays out: that data stops being filled in, and the feature goes stale with it.
 
+## Done
+
+- **`workitem activity`** (what I did, read from revisions) landed in 0.12.0 as `workitem changes --by <user>`: each card's revisions are read back to the window, only that person's are kept, and the result is one row per story or, with `--cards`, per card.
+- **Skill recipes** for standup, weekly report and retrospective landed in 0.12.0 as the plugin's `management` skill, next to `sprint brief` and `workitem digest`.
+
 ## Next
-
-### 1. `workitem activity`: what I did, read from revisions
-
-- **Problem:** to say what you did yesterday or this week (standup, weekly report) you rebuild it from memory or keep a log by hand.
-- **What:** `azdev workitem activity [--since <when>] [--user <user>]` is a timeline of one person's actions: cards created, state changes, reassignments, comments, sprint and parent moves. `--since` takes the forms of `workitem inbox` (`today`, `yesterday`, `7d`, `YYYY-MM-DD`), default `today`. `--user` defaults to `@me`.
-- **How:**
-  - Candidates come from `[System.ChangedBy] EVER @me AND [System.ChangedDate] >= <since>`. It also returns the cards the user created, because revision 1 is the creator's.
-  - The last changer is not enough. On a real board, the user was not the last to touch more than half of the cards they changed in a week. So each candidate's revisions are read back to `since`, as `workitem inbox` does (`revisionsSince` in `src/services/InboxService.ts`, to be shared by both), and only the user's revisions are kept.
-  - Rows come from `revisionTimeline` (`src/services/history.ts`). Filtering and grouping go in a new pure module, `src/services/activity.ts`.
-- **Open:** day boundaries in local time or UTC; whether grouping by story is needed or `sprint summary` covers it.
 
 ### 2. `sprint scope`: what entered and left a sprint, by story
 
@@ -27,15 +22,16 @@ One rule decides what gets in: azdev only shows what Azure DevOps already knows.
 
 ## Later
 
-### 3. Skill recipes for standup, weekly report and retrospective
+### 3a. `sprint plan`: the next sprint against the team's capacity
 
-No new command. These are sections in `plugin/skills/azdev-cli` that combine existing commands:
+- **Problem:** planning takes `sprint capacity`, `sprint carryover` and a `workitem digest` of the next sprint, then the arithmetic by hand.
+- **What:** `azdev sprint plan <next>` sets each person's capacity against their load already in the next sprint and what is likely to slide from the current one, and lists the backlog candidates.
+- **Open:** load in cards or in effort; effort is rarely filled on the board this was checked against.
 
-- **Standup:** `workitem activity --since yesterday`, `workitem mine --open`, `stats aging --inProgress --mine`.
-- **Weekly report:** `workitem activity --since 7d`, `sprint summary`.
-- **Retrospective:** `sprint summary`, `sprint progress --daily`, `sprint carryover`, `sprint scope`, `stats cycle-time`.
+### 3b. `sprint summary --team`: everyone's delivery in one call
 
-This lands after 1 and 2. `test/plugin.test.ts` fails when a skill mentions a subcommand that does not exist.
+- **Problem:** `sprint summary` covers one person; the whole team takes one call each.
+- **What:** one compact row per person and story, the cycle cards left out.
 
 ### 4. `workitem link --url`
 

@@ -54,6 +54,9 @@ import { checkDescription, fillTemplate, needsParentTitle } from './descriptionT
 const COMMENTS_LOCATION_ID = '608aac0a-32e1-4493-a863-b9cf4566d257';
 const COMMENTS_FORMAT_API_VERSION = '7.1-preview.4';
 
+/** Revisions read per call, walking back from the latest: a window rarely holds more. */
+const REVISIONS_PAGE = 50;
+
 export interface CreateRequest {
   workItemType: string;
   operations: JsonPatchOperation[];
@@ -192,6 +195,24 @@ export class WorkItemService extends AzureDevOpsService {
       if (page.length < pageSize) break;
     }
     return revisions;
+  }
+
+  /**
+   * Revisions of a card from the latest back, page by page, until one predates `since` —
+   * an old card is not read whole. Revision numbers run 1..Rev, so `skip` addresses them.
+   */
+  protected async revisionsSince(id: number, rev: number, since: Date): Promise<WorkItem[]> {
+    const witApi = await this.getWorkItemTrackingApi();
+    const pages: WorkItem[][] = [];
+    for (let end = rev; end > 0;) {
+      const skip = Math.max(0, end - REVISIONS_PAGE);
+      const page = (await witApi.getRevisions(id, end - skip, skip, undefined, this.config.project)) ?? [];
+      pages.unshift(page);
+      const oldest = page[0]?.fields?.['System.ChangedDate'];
+      if (!oldest || new Date(oldest) < since) break;
+      end = skip;
+    }
+    return pages.flat();
   }
 
   /**
