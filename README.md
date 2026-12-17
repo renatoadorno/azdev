@@ -49,7 +49,7 @@ Downloads the latest release for your platform (macOS arm64 or Linux x86-64), ve
 To install a specific version (the variable goes to `bash`, which runs the script):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/renatoadorno/azdev/main/install.sh | AZDEV_VERSION=v0.13.0 bash
+curl -fsSL https://raw.githubusercontent.com/renatoadorno/azdev/main/install.sh | AZDEV_VERSION=v0.13.1 bash
 ```
 
 Add `~/.local/bin` to your PATH if not already present:
